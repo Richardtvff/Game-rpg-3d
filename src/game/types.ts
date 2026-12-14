@@ -34,6 +34,8 @@ export interface PlayerHudStats {
   totalShrines: number;
   kills: number;
   nearShrinePrompt: boolean;
+  nearPortalPrompt: boolean;
+  missionText: string;
   isPointerLocked: boolean;
   playerModelLabel: string;
   monsterOverrideLabel: string | null;
