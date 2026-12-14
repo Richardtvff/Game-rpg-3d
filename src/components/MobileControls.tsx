@@ -5,7 +5,7 @@ import { InputManager } from '../game/core/InputManager';
 interface MobileControlsProps {
   input: InputManager | null;
   skillCooldown: number;
-  nearShrinePrompt: boolean;
+  nearShrinePrompt: boolean;\n  interactLabel?: string;
 }
 
 export const MobileControls: React.FC<MobileControlsProps> = ({
@@ -142,7 +142,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             className="pointer-events-auto flex h-12 items-center gap-2 rounded-xl border border-amber-400/70 bg-amber-500/90 px-4 text-sm font-semibold text-slate-950 shadow-lg active:scale-95 touch-none-zone"
           >
             <Flame className="h-4 w-4" />
-            <span>Purificar Santuário</span>
+            <span>{interactLabel}</span>
           </button>
         )}
 
