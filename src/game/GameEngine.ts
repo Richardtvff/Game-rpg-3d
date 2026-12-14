@@ -80,6 +80,8 @@ export class GameEngine {
   private portalGroup: THREE.Group | null = null;
   private portalUnlocked = false;
   private missionStage: 'tower' | 'city' = 'tower';
+  private cityDialogueText = '';
+  private cityDialogueTimer = 0;
 
   private clock = new THREE.Clock();
   private elapsed = 0;
@@ -439,6 +441,23 @@ export class GameEngine {
       if (this.comboTimer <= 0) this.combo = 0;
     }
 
+    // City NPC interaction: approach one of the villagers and press E / Interagir.
+    const npcPositions: Array<[number, number, string]> = [
+      [-4, 3, 'Mercador'], [5, -5, 'Ferreiro'], [0, 18, 'Guardiã da Cidade'],
+    ];
+    const nearbyNpc = this.missionStage === 'city'
+      ? npcPositions.find(([x, z]) => Math.hypot(this.player.root.position.x - x, this.player.root.position.z - z) < 3.2)
+      : undefined;
+    if (this.cityDialogueTimer > 0) this.cityDialogueTimer = Math.max(0, this.cityDialogueTimer - dt);
+    if (nearbyNpc && inputState.interactPressed) {
+      this.cityDialogueText = nearbyNpc[2] === 'Mercador'
+        ? 'Mercador: Bem-vindo a Aetheria! Em breve podera negociar equipamentos.'
+        : nearbyNpc[2] === 'Ferreiro'
+          ? 'Ferreiro: Traga materiais da Torre para fortalecer suas armas.'
+          : 'Guardiã: A Torre dos Ecos guarda muitos andares. Prepare-se para voltar!';
+      this.cityDialogueTimer = 5.5;
+    }
+
     // Tower mission: interact with the portal after defeating the guardian.
     const nearPortal = this.missionStage === 'tower' && this.portalUnlocked &&
       Math.hypot(this.player.root.position.x, this.player.root.position.z + 23) < 4.2;
@@ -567,7 +586,7 @@ export class GameEngine {
       kills: this.kills,
       nearShrinePrompt: this.missionStage === 'tower' && Boolean(this.isNearCorruptedShrine()),
       nearPortalPrompt: this.missionStage === 'tower' && this.portalUnlocked && Math.hypot(this.player.root.position.x, this.player.root.position.z + 23) < 4.2,
-      missionText: this.missionStage === 'city' ? 'Cidade inicial · Converse com os NPCs' : this.portalUnlocked ? 'Portal liberado · Vá até o portal e pressione E' : 'Torre · Derrote o Guardião',
+      missionText: this.missionStage === 'city' ? (this.cityDialogueTimer > 0 ? this.cityDialogueText : 'Cidade inicial · Aproxime-se de um NPC e pressione E') : this.portalUnlocked ? 'Portal liberado · Vá até o portal e pressione E' : 'Torre · Derrote o Guardião da Fase 1',
       isPointerLocked: this.input.isPointerLocked,
       playerModelLabel: this.player.modelLabel,
       monsterOverrideLabel: anyMonster ? anyMonster.name : null,
