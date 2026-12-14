@@ -439,8 +439,17 @@ export class GameEngine {
       if (this.comboTimer <= 0) this.combo = 0;
     }
 
-    // Check Shrine interaction
-    const nearbyShrine = this.isNearCorruptedShrine();
+    // Tower mission: interact with the portal after defeating the guardian.
+    const nearPortal = this.missionStage === 'tower' && this.portalUnlocked &&
+      Math.hypot(this.player.root.position.x, this.player.root.position.z + 23) < 4.2;
+    if (nearPortal && inputState.interactPressed) {
+      this.enterCity();
+    }
+
+    // Legacy shrine interaction is disabled during the first-floor mission.
+    const nearbyShrine = this.missionStage === 'tower' && !this.portalUnlocked
+      ? this.isNearCorruptedShrine()
+      : null;
     if (nearbyShrine && inputState.interactPressed) {
       nearbyShrine.purified = true;
       nearbyShrine.setPurified(true);
@@ -484,6 +493,9 @@ export class GameEngine {
           (killData) => {
             this.kills += 1;
             this.addScore(killData.score);
+            if (this.missionStage === 'tower' && this.enemyManager.aliveCount === 0) {
+              this.unlockPortal();
+            }
           },
           () => {
             this.thirdPersonCam.triggerShake(attackEvt.isSkill ? 0.34 : 0.16);
@@ -512,18 +524,8 @@ export class GameEngine {
       },
     );
 
-    // Wave progression
-    if (this.enemyManager.aliveCount === 0 && this.phase === 'playing') {
-      if (this.waveDelayTimer <= 0) {
-        this.waveDelayTimer = 2.4;
-      } else {
-        this.waveDelayTimer -= dt;
-        if (this.waveDelayTimer <= 0) {
-          this.wave += 1;
-          this.enemyManager.spawnWave(this.wave, this.player.root.position);
-        }
-      }
-    }
+    // The tower's first floor ends when its single guardian is defeated.
+    // The city is a safe hub; it does not spawn combat waves.
 
     // Camera & Light follow
     this.thirdPersonCam.update(
