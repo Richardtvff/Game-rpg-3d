@@ -565,7 +565,9 @@ export class GameEngine {
       shrinesPurified,
       totalShrines: this.terrain.shrines.length,
       kills: this.kills,
-      nearShrinePrompt: this.missionStage === 'tower' && Boolean(this.isNearCorruptedShrine()),\n      nearPortalPrompt: this.missionStage === 'tower' && this.portalUnlocked && Math.hypot(this.player.root.position.x, this.player.root.position.z + 23) < 4.2,\n      missionText: this.missionStage === 'city' ? 'Cidade inicial · Converse com os NPCs' : this.portalUnlocked ? 'Portal liberado · Vá até o portal e pressione E' : 'Torre · Derrote o Guardião',
+      nearShrinePrompt: this.missionStage === 'tower' && Boolean(this.isNearCorruptedShrine()),
+      nearPortalPrompt: this.missionStage === 'tower' && this.portalUnlocked && Math.hypot(this.player.root.position.x, this.player.root.position.z + 23) < 4.2,
+      missionText: this.missionStage === 'city' ? 'Cidade inicial · Converse com os NPCs' : this.portalUnlocked ? 'Portal liberado · Vá até o portal e pressione E' : 'Torre · Derrote o Guardião',
       isPointerLocked: this.input.isPointerLocked,
       playerModelLabel: this.player.modelLabel,
       monsterOverrideLabel: anyMonster ? anyMonster.name : null,
@@ -629,7 +631,9 @@ export class GameEngine {
 
     this.input.dispose();
     this.sound.dispose();
-    this.enemyManager.dispose();\n    this.cityGroup.clear();\n    if (this.portalGroup) this.portalGroup.clear();
+    this.enemyManager.dispose();
+    this.cityGroup.clear();
+    if (this.portalGroup) this.portalGroup.clear();
     this.particles.dispose();
     this.lighting.dispose();
     this.textures.dispose();
