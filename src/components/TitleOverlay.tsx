@@ -7,7 +7,7 @@ interface TitleOverlayProps {
   stats: PlayerHudStats;
   isTouchDevice: boolean;
   onStart: () => void;
-  onOpenGLBModal: () => void;
+  onOpenGLBModal: () => void;\n  profileName: string;\n  onProfileNameChange: (value: string) => void;
 }
 
 export const TitleOverlay: React.FC<TitleOverlayProps> = ({
@@ -38,8 +38,8 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               corrompidos e purifique os 3 Santuários Rúnicos para restaurar o vale.
             </p>
 
-            {/* Controls Summary */}
-            <div className="mt-5 rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 text-xs text-slate-300 space-y-2">
+            <div className="mt-3 flex items-center justify-between text-[11px] text-slate-400"><span>Lobby · Aetheria</span><span>{stats.bestScore > 0 ? `Recorde: ${stats.bestScore.toLocaleString('pt-BR')}` : 'Novo aventureiro'}</span></div>\n            {/* Controls Summary */}
+            <div className="mt-3 rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 text-xs text-slate-300 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-slate-100">
                   {isTouchDevice ? 'Controles Android / Touch' : 'Controles PC (Teclado & Mouse)'}
@@ -77,7 +77,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
                 className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 text-sm font-bold text-slate-950 hover:bg-amber-400 active:scale-[0.99] transition-all"
               >
                 <Play className="h-4 w-4 fill-current" />
-                <span>Iniciar Aventura</span>
+                <span>PLAY</span>
               </button>
 
               <button
