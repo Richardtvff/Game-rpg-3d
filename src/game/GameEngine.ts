@@ -76,6 +76,10 @@ export class GameEngine {
   private waveDelayTimer = 0;
   private kills = 0;
   private importedPropsCount = 0;
+  private cityGroup = new THREE.Group();
+  private portalGroup: THREE.Group | null = null;
+  private portalUnlocked = false;
+  private missionStage: 'tower' | 'city' = 'tower';
 
   private clock = new THREE.Clock();
   private elapsed = 0;
@@ -137,6 +141,7 @@ export class GameEngine {
 
     this.terrain = new WorldTerrain(this.textures);
     this.scene.add(this.terrain.group);
+    this.buildCity();
 
     this.particles = new ParticleSystem();
     this.scene.add(this.particles.group);
@@ -222,8 +227,87 @@ export class GameEngine {
     this.thirdPersonCam.pitch = 0.36;
     this.thirdPersonCam.snapTo(this.player.root.position);
 
-    this.enemyManager.spawnWave(this.wave, this.player.root.position);
+    this.missionStage = 'tower';
+    this.portalUnlocked = false;
+    if (this.portalGroup) {
+      this.scene.remove(this.portalGroup);
+      this.portalGroup = null;
+    }
+    this.cityGroup.visible = false;
+    this.terrain.group.visible = true;
+    this.enemyManager.spawnEnemy('golem', 0, -15, 1);
     this.setPhase('playing');
+    this.emitHudSnapshot();
+  }
+
+  private buildCity() {
+    this.cityGroup.name = 'FirstCity';
+    this.cityGroup.visible = false;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(86, 86), new THREE.MeshStandardMaterial({ color: 0x667b56, roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.045;
+    ground.receiveShadow = true;
+    this.cityGroup.add(ground);
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(9, 72), new THREE.MeshStandardMaterial({ color: 0x9b8a70, roughness: 1 }));
+    road.rotation.x = -Math.PI / 2;
+    road.position.set(0, -0.02, 0);
+    this.cityGroup.add(road);
+    const houseMat = new THREE.MeshStandardMaterial({ color: 0xd7c29a, roughness: 0.92 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x70453b, roughness: 0.9 });
+    const doorMat = new THREE.MeshStandardMaterial({ color: 0x49352b, roughness: 0.9 });
+    const houseSpots: Array<[number, number, number]> = [[-13,-13,0],[13,-13,Math.PI],[ -15,10,0],[15,10,Math.PI],[ -25,-1,Math.PI/2],[25,-1,-Math.PI/2]];
+    for (const [x,z,rot] of houseSpots) {
+      const house = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(7,4.2,6), houseMat);
+      body.position.y = 2.1; body.castShadow = true; body.receiveShadow = true; house.add(body);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(5.2,2.8,4), roofMat);
+      roof.position.y = 5.45; roof.rotation.y = Math.PI/4; roof.castShadow = true; house.add(roof);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.25,2.25,0.16),doorMat);
+      door.position.set(0,1.12,3.08); house.add(door);
+      house.position.set(x,0,z); house.rotation.y=rot; this.cityGroup.add(house);
+    }
+    const makeNpc = (x:number,z:number,coat:number) => {
+      const npc = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.38,0.9,4,8),new THREE.MeshStandardMaterial({color:coat,roughness:0.85}));
+      body.position.y=1.05; body.castShadow=true; npc.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.29,12,10),new THREE.MeshStandardMaterial({color:0xd5a27c,roughness:0.9}));
+      head.position.y=1.85; npc.add(head);
+      const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.13),new THREE.MeshStandardMaterial({color:0xf5c451,emissive:0x8a5a12,emissiveIntensity:0.6}));
+      marker.position.y=2.55; npc.add(marker);
+      npc.position.set(x,0,z); this.cityGroup.add(npc);
+    };
+    makeNpc(-4,3,0x3c7790); makeNpc(5,-5,0x8a5a43); makeNpc(0,18,0x5e6f9c);
+    this.scene.add(this.cityGroup);
+  }
+
+  private unlockPortal() {
+    if (this.portalUnlocked) return;
+    this.portalUnlocked = true;
+    const portal = new THREE.Group();
+    portal.name = 'TowerExitPortal';
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.7,0.16,12,48),new THREE.MeshStandardMaterial({color:0x69e5ff,emissive:0x168fc0,emissiveIntensity:2.1,metalness:0.45,roughness:0.2}));
+    ring.position.y=2.0; portal.add(ring);
+    const core = new THREE.Mesh(new THREE.CircleGeometry(1.48,40),new THREE.MeshBasicMaterial({color:0x155a83,transparent:true,opacity:0.72,side:THREE.DoubleSide}));
+    core.position.set(0,2,0); portal.add(core);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.5,0.24,12),new THREE.MeshStandardMaterial({color:0x526273,metalness:0.45,roughness:0.55}));
+    base.position.y=0.12; portal.add(base);
+    portal.position.set(0,groundHeightAt(0,-23),-23);
+    this.scene.add(portal); this.portalGroup=portal;
+    this.particles.spawnBurst(new THREE.Vector3(0,2.2,-23),0x38d9ff,28,7);
+  }
+
+  private enterCity() {
+    this.missionStage = 'city';
+    this.terrain.group.visible = false;
+    this.cityGroup.visible = true;
+    if (this.portalGroup) this.portalGroup.visible = false;
+    this.enemyManager.clearAll();
+    this.player.root.position.set(0,0,30);
+    this.player.root.rotation.y = Math.PI;
+    this.thirdPersonCam.snapTo(this.player.root.position);
+    this.thirdPersonCam.yaw = 0;
+    this.thirdPersonCam.pitch = 0.34;
+    this.addScore(500);
     this.emitHudSnapshot();
   }
 
@@ -479,7 +563,7 @@ export class GameEngine {
       shrinesPurified,
       totalShrines: this.terrain.shrines.length,
       kills: this.kills,
-      nearShrinePrompt: Boolean(this.isNearCorruptedShrine()),
+      nearShrinePrompt: this.missionStage === 'tower' && Boolean(this.isNearCorruptedShrine()),\n      nearPortalPrompt: this.missionStage === 'tower' && this.portalUnlocked && Math.hypot(this.player.root.position.x, this.player.root.position.z + 23) < 4.2,\n      missionText: this.missionStage === 'city' ? 'Cidade inicial · Converse com os NPCs' : this.portalUnlocked ? 'Portal liberado · Vá até o portal e pressione E' : 'Torre · Derrote o Guardião',
       isPointerLocked: this.input.isPointerLocked,
       playerModelLabel: this.player.modelLabel,
       monsterOverrideLabel: anyMonster ? anyMonster.name : null,
@@ -543,7 +627,7 @@ export class GameEngine {
 
     this.input.dispose();
     this.sound.dispose();
-    this.enemyManager.dispose();
+    this.enemyManager.dispose();\n    this.cityGroup.clear();\n    if (this.portalGroup) this.portalGroup.clear();
     this.particles.dispose();
     this.lighting.dispose();
     this.textures.dispose();
