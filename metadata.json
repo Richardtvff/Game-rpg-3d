@@ -1,0 +1,8 @@
+{
+  "name": "Aetheria: Vale das Runas 3D",
+  "description": "Jogo 3D de ação e aventura em terceira pessoa com Three.js, iluminação PBR, sombras, controles para PC e Android e sistema modular de importação GLB.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
