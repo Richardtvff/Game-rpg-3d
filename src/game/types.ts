@@ -35,6 +35,7 @@ export interface PlayerHudStats {
   kills: number;
   nearShrinePrompt: boolean;
   nearPortalPrompt: boolean;
+  nearNpcPrompt: boolean;
   missionText: string;
   isPointerLocked: boolean;
   playerModelLabel: string;
