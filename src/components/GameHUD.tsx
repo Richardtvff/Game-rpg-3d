@@ -66,7 +66,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
         </div>
 
-        {/* Top-Center: Clean Unboxed Objective & Score Strip */}
+        <div className="pointer-events-none fixed left-1/2 top-[5.2rem] -translate-x-1/2 rounded-lg border border-sky-400/30 bg-[#0b1120]/85 px-3 py-2 text-center text-xs font-semibold text-sky-100 shadow-lg max-w-[88vw]">{stats.missionText}</div>
+
+      {/* Top-Center: Clean Unboxed Objective & Score Strip */}
         <div className="hidden md:flex items-center gap-4 rounded-xl border border-slate-700/70 bg-[#0b1120]/85 px-4 py-2 text-xs text-slate-300 shadow-lg">
           <div className="flex items-center gap-1.5">
             <span className="text-slate-400">Onda</span>
