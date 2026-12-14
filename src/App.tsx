@@ -31,6 +31,7 @@ const INITIAL_STATS: PlayerHudStats = {
   kills: 0,
   nearShrinePrompt: false,
   nearPortalPrompt: false,
+  nearNpcPrompt: false,
   missionText: 'Torre · Derrote o Guardião',
   isPointerLocked: false,
   playerModelLabel: 'Guardião Procedural',
@@ -186,8 +187,8 @@ export default function App() {
         <MobileControls
           input={engineRef.current?.input ?? null}
           skillCooldown={stats.skillCooldown}
-          nearShrinePrompt={stats.nearShrinePrompt || stats.nearPortalPrompt}
-          interactLabel={stats.nearPortalPrompt ? 'Entrar na cidade' : 'Purificar Santuário'}
+          nearShrinePrompt={stats.nearShrinePrompt || stats.nearPortalPrompt || stats.nearNpcPrompt}
+          interactLabel={stats.nearPortalPrompt ? 'Entrar na cidade' : stats.nearNpcPrompt ? 'Conversar' : 'Purificar Santuário'}
         />
       )}
 
