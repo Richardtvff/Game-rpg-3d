@@ -29,7 +29,9 @@ const INITIAL_STATS: PlayerHudStats = {
   shrinesPurified: 0,
   totalShrines: 3,
   kills: 0,
-  nearShrinePrompt: false,\n  nearPortalPrompt: false,\n  missionText: 'Torre · Derrote o Guardião',
+  nearShrinePrompt: false,
+  nearPortalPrompt: false,
+  missionText: 'Torre · Derrote o Guardião',
   isPointerLocked: false,
   playerModelLabel: 'Guardião Procedural',
   monsterOverrideLabel: null,
@@ -55,6 +57,7 @@ export default function App() {
   const [contextLost, setContextLost] = useState(false);
   const [isGlbModalOpen, setIsGlbModalOpen] = useState(false);
   const [isTouchCapable, setIsTouchCapable] = useState(detectTouchCapability);
+  const [profileName, setProfileName] = useState(() => localStorage.getItem('aetheria_player_nick') || 'Aventureiro');
 
   const [settings, setSettings] = useState<GameSettings>(() => ({
     controlMode: 'auto',
@@ -94,6 +97,12 @@ export default function App() {
   const handleUpdateSettings = useCallback((next: GameSettings) => {
     setSettings(next);
     engineRef.current?.updateSettings(next);
+  }, []);
+
+  const handleProfileNameChange = useCallback((value: string) => {
+    const clean = value.slice(0, 18);
+    setProfileName(clean);
+    localStorage.setItem('aetheria_player_nick', clean);
   }, []);
 
   const handleStart = useCallback(() => {
@@ -177,7 +186,8 @@ export default function App() {
         <MobileControls
           input={engineRef.current?.input ?? null}
           skillCooldown={stats.skillCooldown}
-          nearShrinePrompt={stats.nearShrinePrompt || stats.nearPortalPrompt}\n          interactLabel={stats.nearPortalPrompt ? 'Entrar na cidade' : 'Purificar Santuário'}
+          nearShrinePrompt={stats.nearShrinePrompt || stats.nearPortalPrompt}
+          interactLabel={stats.nearPortalPrompt ? 'Entrar na cidade' : 'Purificar Santuário'}
         />
       )}
 
@@ -187,6 +197,8 @@ export default function App() {
         isTouchDevice={isTouchCapable}
         onStart={handleStart}
         onOpenGLBModal={handleOpenGLBModal}
+        profileName={profileName}
+        onProfileNameChange={handleProfileNameChange}
       />
 
       {phase === 'paused' && !isGlbModalOpen && (
