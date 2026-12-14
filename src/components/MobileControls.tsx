@@ -5,13 +5,15 @@ import { InputManager } from '../game/core/InputManager';
 interface MobileControlsProps {
   input: InputManager | null;
   skillCooldown: number;
-  nearShrinePrompt: boolean;\n  interactLabel?: string;
+  nearShrinePrompt: boolean;
+  interactLabel?: string;
 }
 
 export const MobileControls: React.FC<MobileControlsProps> = ({
   input,
   skillCooldown,
   nearShrinePrompt,
+  interactLabel = 'Purificar Santuário',
 }) => {
   const joyBaseRef = useRef<HTMLDivElement>(null);
   const joyPointerId = useRef<number | null>(null);
