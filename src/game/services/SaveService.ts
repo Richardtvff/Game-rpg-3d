@@ -266,6 +266,7 @@ export class LocalSaveService implements IGameSaveProvider {
         },
         savedPosition: validPos,
         harvestedNodes: rawRpg?.harvestedNodes ?? {},
+        defeatedBosses: rawRpg?.defeatedBosses ?? {},
       };
 
       return {

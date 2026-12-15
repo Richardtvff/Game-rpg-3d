@@ -383,4 +383,175 @@ export const QUEST_CATALOG: QuestDefinition[] = [
       itemIds: ['helm_arcane_crown', 'potion_hp_greater'],
     },
   },
+  {
+    id: 'q_enchanted_grove_lunar',
+    title: 'Mistérios da Floresta Encantada',
+    kind: 'gather',
+    giverNpcId: 'npc_kael',
+    description:
+      'Adentre o extremo oeste na Floresta Encantada, contenha os Treants guardiões e colha Ervas Lunares Luminescentes.',
+    levelReq: 6,
+    objectives: [
+      {
+        id: 'obj_visit_enchanted',
+        label: 'Explorar a Floresta Encantada',
+        type: 'visit_zone',
+        target: 'enchanted_forest',
+        required: 1,
+      },
+      {
+        id: 'obj_gather_lunar',
+        label: 'Colher Erva Lunar Luminescente',
+        type: 'gather_item',
+        target: 'mat_herb_lunar',
+        required: 2,
+      },
+      {
+        id: 'obj_kill_treant',
+        label: 'Derrotar Treants',
+        type: 'kill_archetype',
+        target: 'treant',
+        required: 2,
+      },
+    ],
+    rewards: {
+      xp: 1250,
+      coins: 950,
+      itemIds: ['boots_windstep', 'potion_mana_small'],
+    },
+  },
+  {
+    id: 'q_desert_solara_scorpions',
+    title: 'Caravana do Deserto Dourado',
+    kind: 'hunt',
+    giverNpcId: 'npc_eldrin',
+    description:
+      'Marche até o Deserto Dourado de Solara ao sul e elimine os Escorpiões Gigantes que rondam o Oásis.',
+    levelReq: 7,
+    objectives: [
+      {
+        id: 'obj_visit_desert',
+        label: 'Alcançar o Deserto Dourado',
+        type: 'visit_zone',
+        target: 'golden_desert',
+        required: 1,
+      },
+      {
+        id: 'obj_kill_scorpions',
+        label: 'Derrotar Escorpiões Gigantes',
+        type: 'kill_archetype',
+        target: 'escorpiao_gigante',
+        required: 3,
+      },
+    ],
+    rewards: {
+      xp: 1450,
+      coins: 1100,
+      itemIds: ['armor_citadel_plate', 'potion_hp_greater'],
+    },
+  },
+  {
+    id: 'q_boss_volcanic_dragon',
+    title: 'Fúria do Dragão Ancião',
+    kind: 'boss',
+    giverNpcId: 'npc_eldrin',
+    description:
+      'Desbrave as Terras Vulcânicas de Ignis e enfrente o Dragão Ancião de múltiplas fases em seu covil.',
+    levelReq: 10,
+    objectives: [
+      {
+        id: 'obj_visit_volcano',
+        label: 'Alcançar as Terras Vulcânicas',
+        type: 'visit_zone',
+        target: 'volcanic_wastes',
+        required: 1,
+      },
+      {
+        id: 'obj_kill_dragon',
+        label: 'Derrotar o Dragão Ancião',
+        type: 'kill_archetype',
+        target: 'dragao_anciao',
+        required: 1,
+      },
+    ],
+    rewards: {
+      xp: 2600,
+      coins: 2200,
+      itemIds: ['armor_dragonscale_ignis'],
+    },
+  },
+  {
+    id: 'q_outer_realms_expedition',
+    title: 'Fronteiras Celestiais e Demoníacas',
+    kind: 'side',
+    giverNpcId: 'npc_vespera',
+    description:
+      'Explore os confins extremos do mundo: a Região Celestial de Solaris, as Terras Demoníacas e a Dimensão Transcendental.',
+    levelReq: 12,
+    objectives: [
+      {
+        id: 'obj_visit_celestial',
+        label: 'Alcançar a Região Celestial',
+        type: 'visit_zone',
+        target: 'celestial_highlands',
+        required: 1,
+      },
+      {
+        id: 'obj_visit_demonic',
+        label: 'Alcançar as Terras Demoníacas',
+        type: 'visit_zone',
+        target: 'demonic_wastes',
+        required: 1,
+      },
+      {
+        id: 'obj_visit_transcendental',
+        label: 'Alcançar a Dimensão Transcendental',
+        type: 'visit_zone',
+        target: 'transcendental_rift',
+        required: 1,
+      },
+    ],
+    rewards: {
+      xp: 3200,
+      coins: 2800,
+      itemIds: ['sword_celestial_dawn', 'potion_hp_greater'],
+    },
+  },
+  {
+    id: 'q_boss_transcendental_trinity',
+    title: 'Provação dos Três Soberanos',
+    kind: 'boss',
+    giverNpcId: 'npc_vespera',
+    description:
+      'Derrote os três chefes supremos das fronteiras externas: o Serafim Divino, o Senhor Demônio e a Entidade Transcendental.',
+    levelReq: 15,
+    objectives: [
+      {
+        id: 'obj_kill_serafim',
+        label: 'Derrotar Serafim Divino',
+        type: 'kill_archetype',
+        target: 'serafim_divino',
+        required: 1,
+      },
+      {
+        id: 'obj_kill_demonio',
+        label: 'Derrotar Senhor Demônio',
+        type: 'kill_archetype',
+        target: 'senhor_demonio',
+        required: 1,
+      },
+      {
+        id: 'obj_kill_entidade',
+        label: 'Derrotar Entidade Transcendental',
+        type: 'kill_archetype',
+        target: 'entidade_transcendental',
+        required: 1,
+      },
+    ],
+    rewards: {
+      xp: 5500,
+      coins: 5000,
+      itemIds: ['staff_transcendental_void', 'ring_transcendental_halo'],
+    },
+  },
 ];

@@ -72,8 +72,22 @@ export type MonsterSpeciesId =
   | 'grifo'
   | 'behemoth'
   | 'dragao_anciao'
+  // Special Boss / Divine / Transcendental Bosses
+  | 'serafim_divino'
+  | 'entidade_transcendental'
+  | 'senhor_demonio'
   // Backward-compatible legacy aliases
   | EnemyArchetype;
+
+export type MonsterRank =
+  | 'normal'
+  | 'rare'
+  | 'elite'
+  | 'region_boss'
+  | 'dungeon_boss'
+  | 'dragon'
+  | 'divine'
+  | 'transcendental';
 
 export type GLBCategory = 'player' | 'monster' | 'prop' | 'building' | 'weapon';
 
@@ -175,18 +189,30 @@ export type GatherNodeType =
   | 'herb_medicinal'
   | 'herb_poison'
   | 'herb_rare'
+  | 'herb_lunar'
   | 'ore_iron'
   | 'ore_gold'
+  | 'ore_mithril'
   | 'crystal_aether'
-  | 'crystal_ruby';
+  | 'crystal_ruby'
+  | 'crystal_astral'
+  | 'chest_wood'
+  | 'chest_rare'
+  | 'chest_mythic'
+  | 'hidden_relic';
 
 export type BiomeId =
   | 'pradaria'
   | 'floresta'
+  | 'floresta_encantada'
   | 'ruinas'
+  | 'deserto'
   | 'neve'
   | 'pantano'
-  | 'vulcao';
+  | 'vulcao'
+  | 'celestial'
+  | 'terras_demoniacas'
+  | 'transcendental';
 
 export interface RpgAttributes {
   maxHp: number;
@@ -274,12 +300,17 @@ export type WorldZoneId =
   | 'sanctuary'
   | 'village'
   | 'whispering_forest'
+  | 'enchanted_forest'
   | 'ancient_ruins'
   | 'royal_castle'
   | 'abyssal_dungeon'
+  | 'golden_desert'
   | 'snow_peaks'
   | 'shadow_swamp'
-  | 'volcanic_wastes';
+  | 'volcanic_wastes'
+  | 'celestial_highlands'
+  | 'demonic_wastes'
+  | 'transcendental_rift';
 
 export interface ZoneInfo {
   id: WorldZoneId;
@@ -309,6 +340,8 @@ export interface GatherNodeSummary {
   itemId: string;
   x: number;
   z: number;
+  isChest?: boolean;
+  rarity?: ItemRarity;
 }
 
 export type ActiveSkillId =
@@ -359,6 +392,7 @@ export interface PlayerRpgProfile {
   merchantStocks: Record<string, number>;
   savedPosition: { x: number; z: number } | null;
   harvestedNodes: Record<string, number>;
+  defeatedBosses?: Record<string, number>;
 }
 
 export interface GameSettings {
@@ -417,6 +451,9 @@ export interface PlayerHudStats {
   nearbyNpc: NpcSummary | null;
   nearbyGatherNode: GatherNodeSummary | null;
   currentZone: ZoneInfo;
+  activeEventLabel: string | null;
+  worldTimeLabel: string;
+  isNight: boolean;
   playerPos: { x: number; z: number };
   chunkCoord: { cx: number; cz: number };
   discoveredZonesCount: number;

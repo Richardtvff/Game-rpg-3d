@@ -228,10 +228,16 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               e.stopPropagation();
               onInteractWorld();
             }}
-            className="pointer-events-auto flex h-11 items-center gap-2 rounded-xl border border-emerald-400/80 bg-emerald-500/95 px-3.5 text-xs sm:text-sm font-bold text-slate-950 shadow-lg active:scale-95 touch-none-zone"
+            className={`pointer-events-auto flex h-11 items-center gap-2 rounded-xl border px-3.5 text-xs sm:text-sm font-bold text-slate-950 shadow-lg active:scale-95 touch-none-zone ${
+              nearbyGatherNode.isChest
+                ? 'border-amber-300 bg-amber-400/95'
+                : 'border-emerald-400/80 bg-emerald-500/95'
+            }`}
           >
             <Pickaxe className="h-4 w-4" />
-            <span>Coletar: {nearbyGatherNode.label}</span>
+            <span>
+              {nearbyGatherNode.isChest ? 'Abrir' : 'Coletar'}: {nearbyGatherNode.label}
+            </span>
           </button>
         )}
 

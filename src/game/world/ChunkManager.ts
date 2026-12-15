@@ -1,20 +1,30 @@
 import * as THREE from 'three';
 import { createRockCluster, createRuinPillar } from '../assets/ProceduralModels';
 import { TextureBundle } from '../assets/ProceduralTextures';
-import { CollisionObstacle, GatherNodeSummary, GatherNodeType } from '../types';
+import {
+  createPoiCamp,
+  createPoiDesertOasis,
+  createPoiMonument,
+  createPoiRuinedFortress,
+  createPoiWaterfall,
+} from '../assets/WorldStructures';
+import { CollisionObstacle, GatherNodeSummary, GatherNodeType, ItemRarity } from '../types';
 import { BIOME_DEFINITIONS } from './BiomeSystem';
-import { createBiomeTree, createGatherNodeMesh } from './FloraAndNature';
+import { createBiomeTree, createFallenLog, createGatherNodeMesh } from './FloraAndNature';
 import {
   getBiomeAt,
+  getBiomeBlendWeightsAt,
   groundHeightAt,
   hash2D,
   riverMaskAt,
   roadFactorAt,
   WATER_LEVEL,
+  WORLD_POIS,
 } from './WorldNoise';
 
 export const CHUNK_SIZE = 44;
 const GATHER_RESPAWN_MS = 25000;
+const CHEST_RESPAWN_MS = 120000;
 
 export interface GatherNodeInstance extends GatherNodeSummary {
   mesh: THREE.Group;
@@ -30,15 +40,25 @@ interface StreamedChunk {
   gatherNodes: GatherNodeInstance[];
 }
 
-const NODE_LABELS: Record<GatherNodeType, { label: string; itemId: string }> = {
-  wood: { label: 'Madeira Nobre', itemId: 'mat_wood_oak' },
-  herb_medicinal: { label: 'Erva Medicinal', itemId: 'mat_herb_medicinal' },
-  herb_poison: { label: 'Erva Venenosa', itemId: 'mat_herb_poison' },
-  herb_rare: { label: 'Lótus Dourado', itemId: 'mat_herb_rare' },
-  ore_iron: { label: 'Veio de Ferro', itemId: 'mat_ore_iron' },
-  ore_gold: { label: 'Veio de Ouro', itemId: 'mat_ore_gold' },
-  crystal_aether: { label: 'Cristal de Éter', itemId: 'mat_crystal_aether' },
-  crystal_ruby: { label: 'Cristal Rubi', itemId: 'mat_crystal_ruby' },
+const NODE_LABELS: Record<
+  GatherNodeType,
+  { label: string; itemId: string; isChest?: boolean; rarity?: ItemRarity }
+> = {
+  wood: { label: 'Madeira Nobre', itemId: 'mat_wood_oak', rarity: 'common' },
+  herb_medicinal: { label: 'Erva Medicinal', itemId: 'mat_herb_medicinal', rarity: 'common' },
+  herb_poison: { label: 'Erva Venenosa', itemId: 'mat_herb_poison', rarity: 'uncommon' },
+  herb_rare: { label: 'Lótus Dourado', itemId: 'mat_herb_rare', rarity: 'rare' },
+  herb_lunar: { label: 'Erva Lunar Luminescente', itemId: 'mat_herb_lunar', rarity: 'epic' },
+  ore_iron: { label: 'Veio de Ferro', itemId: 'mat_ore_iron', rarity: 'common' },
+  ore_gold: { label: 'Veio de Ouro', itemId: 'mat_ore_gold', rarity: 'uncommon' },
+  ore_mithril: { label: 'Veio de Mithril', itemId: 'mat_ore_mithril', rarity: 'rare' },
+  crystal_aether: { label: 'Cristal de Éter', itemId: 'mat_crystal_aether', rarity: 'rare' },
+  crystal_ruby: { label: 'Cristal Rubi', itemId: 'mat_crystal_ruby', rarity: 'epic' },
+  crystal_astral: { label: 'Cristal Astral', itemId: 'mat_crystal_astral', rarity: 'legendary' },
+  chest_wood: { label: 'Baú de Madeira', itemId: 'mat_wood_oak', isChest: true, rarity: 'uncommon' },
+  chest_rare: { label: 'Baú Rúnico Raro', itemId: 'mat_ore_mithril', isChest: true, rarity: 'rare' },
+  chest_mythic: { label: 'Baú Mítico Ancestral', itemId: 'mat_crystal_astral', isChest: true, rarity: 'mythic' },
+  hidden_relic: { label: 'Relíquia Oculta de Éter', itemId: 'mat_crystal_astral', isChest: true, rarity: 'legendary' },
 };
 
 function disposeChunkObject(root: THREE.Object3D) {
@@ -55,8 +75,8 @@ function disposeChunkObject(root: THREE.Object3D) {
 }
 
 /**
- * Streams 3D open-world terrain chunks, biome vegetation, water planes, ruins & gatherable nodes
- * infinitely around the player with strict memory cleanup when chunks unload.
+ * Streams 3D open-world terrain chunks, smooth biome transitions, instanced flora,
+ * biome landmarks/POIs, water planes, ruins & gatherable nodes/chests around the player.
  */
 export class ChunkManager {
   public readonly group = new THREE.Group();
@@ -141,6 +161,8 @@ export class ChunkManager {
       for (const node of chunk.gatherNodes) {
         if (!node.mesh.visible && now >= node.cooldownUntil) {
           node.mesh.visible = true;
+          const lidPivot = node.mesh.userData.lidPivot as THREE.Object3D | undefined;
+          if (lidPivot) lidPivot.rotation.x = 0;
           delete this.harvestedCooldowns[node.id];
         }
       }
@@ -164,7 +186,7 @@ export class ChunkManager {
     const originX = cx * CHUNK_SIZE;
     const originZ = cz * CHUNK_SIZE;
 
-    // 1. Chunk Terrain Surface Mesh with Biome Vertex Colors
+    // 1. Chunk Terrain Surface Mesh with Smooth Multi-Biome Vertex Blending
     const segs = 22;
     const geo = new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE, segs, segs);
     geo.rotateX(-Math.PI / 2);
@@ -172,10 +194,12 @@ export class ChunkManager {
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
     const col = new THREE.Color();
-    const sec = new THREE.Color();
+    const acc = new THREE.Color();
+    const samplePrimary = new THREE.Color();
+    const sampleSec = new THREE.Color();
     const roadColor = new THREE.Color(0x8c775c);
     const cobbleColor = new THREE.Color(0x6e737b);
-    const sandColor = new THREE.Color(0x9a8b68);
+    const sandColor = new THREE.Color(0xc5a876);
 
     let hasWater = false;
 
@@ -187,19 +211,25 @@ export class ChunkManager {
 
       if (wy < WATER_LEVEL + 0.05) hasWater = true;
 
-      const biome = getBiomeAt(wx, wz);
-      const bDef = BIOME_DEFINITIONS[biome];
-      const blend = 0.5 + 0.5 * Math.sin(wx * 0.08 + wz * 0.07);
-      col.setHex(bDef.primaryGroundHex);
-      sec.setHex(bDef.secondaryGroundHex);
-      col.lerp(sec, blend * 0.65);
+      const weights = getBiomeBlendWeightsAt(wx, wz);
+      const microBlend = 0.5 + 0.5 * Math.sin(wx * 0.08 + wz * 0.07);
+      acc.setRGB(0, 0, 0);
 
-      // Village cobblestone pad
+      for (const { biome, weight } of weights) {
+        const bDef = BIOME_DEFINITIONS[biome];
+        samplePrimary.setHex(bDef.primaryGroundHex);
+        sampleSec.setHex(bDef.secondaryGroundHex);
+        samplePrimary.lerp(sampleSec, microBlend * 0.62);
+        acc.r += samplePrimary.r * weight;
+        acc.g += samplePrimary.g * weight;
+        acc.b += samplePrimary.b * weight;
+      }
+      col.copy(acc);
+
       if (wz >= 8 && wz <= 46 && Math.abs(wx) <= 25) {
-        col.lerp(cobbleColor, 0.52);
+        col.lerp(cobbleColor, 0.55);
       }
 
-      // Riverbank sand
       const river = riverMaskAt(wx, wz);
       if (river > 0.15) {
         col.lerp(sandColor, river * 0.72);
@@ -232,26 +262,33 @@ export class ChunkManager {
     terrainMesh.receiveShadow = true;
     chunkGroup.add(terrainMesh);
 
-    // 2. Water Plane if any vertex in chunk dips below WATER_LEVEL
+    const centerBiome = getBiomeAt(originX, originZ);
+    const biomeDef = BIOME_DEFINITIONS[centerBiome];
+
+    // 2. Water / Lava Plane if any vertex dips below WATER_LEVEL
     if (hasWater) {
       const waterGeo = new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE, 1, 1);
       waterGeo.rotateX(-Math.PI / 2);
-      const waterMat = new THREE.MeshPhysicalMaterial({
-        color: 0x0ea5e9,
-        roughness: 0.14,
-        metalness: 0.1,
-        transparent: true,
-        opacity: 0.76,
-      });
+      const isLavaBiome = centerBiome === 'vulcao' || centerBiome === 'terras_demoniacas';
+      const waterMat = isLavaBiome
+        ? new THREE.MeshStandardMaterial({
+            color: 0xea580c,
+            emissive: 0xdc2626,
+            emissiveIntensity: 1.35,
+            roughness: 0.3,
+          })
+        : new THREE.MeshPhysicalMaterial({
+            color: centerBiome === 'pantano' ? 0x3b6e52 : 0x0ea5e9,
+            roughness: 0.14,
+            metalness: 0.1,
+            transparent: true,
+            opacity: 0.78,
+          });
       const waterMesh = new THREE.Mesh(waterGeo, waterMat);
       waterMesh.position.set(originX, WATER_LEVEL, originZ);
       waterMesh.receiveShadow = true;
       chunkGroup.add(waterMesh);
     }
-
-    // Center biome metadata for scattering flora & nodes
-    const centerBiome = getBiomeAt(originX, originZ);
-    const biomeDef = BIOME_DEFINITIONS[centerBiome];
 
     const isSafeHubPoint = (wx: number, wz: number) => {
       if (Math.hypot(wx, wz) < 16) return true;
@@ -259,22 +296,31 @@ export class ChunkManager {
       if (Math.hypot(wx, wz + 69) < 17) return true;
       if (Math.hypot(wx - 56, wz + 54) < 12) return true;
       if (roadFactorAt(wx, wz) > 0.22) return true;
-      if (groundHeightAt(wx, wz) < WATER_LEVEL + 0.12) return true;
+      if (groundHeightAt(wx, wz) < WATER_LEVEL + 0.14) return true;
       return false;
     };
 
-    // 3. Multi-part Biome Trees
+    const isNearPoi = (wx: number, wz: number, margin = 6.5) => {
+      for (const poi of WORLD_POIS) {
+        if (Math.hypot(wx - poi.x, wz - poi.z) < margin) return true;
+      }
+      return false;
+    };
+
+    // 3. Multi-part Biome Trees (varies naturally per chunk)
     const targetTrees = Math.round(biomeDef.treeDensity * this.foliageDensity);
     for (let i = 0; i < targetTrees; i++) {
       const hx = (hash2D(cx * 31 + i, cz * 17, 21) - 0.5) * (CHUNK_SIZE - 5);
       const hz = (hash2D(cx * 19, cz * 29 + i, 37) - 0.5) * (CHUNK_SIZE - 5);
       const wx = originX + hx;
       const wz = originZ + hz;
-      if (isSafeHubPoint(wx, wz)) continue;
+      if (isSafeHubPoint(wx, wz) || isNearPoi(wx, wz, 7.5)) continue;
 
-      const styleIdx = Math.floor(hash2D(wx, wz, 51) * biomeDef.treeStyles.length);
-      const treeStyle = biomeDef.treeStyles[styleIdx] ?? 'carvalho';
-      const scale = 0.85 + hash2D(wx, wz, 63) * 0.5;
+      const localBiome = getBiomeAt(wx, wz);
+      const localDef = BIOME_DEFINITIONS[localBiome];
+      const styleIdx = Math.floor(hash2D(wx, wz, 51) * localDef.treeStyles.length);
+      const treeStyle = localDef.treeStyles[styleIdx] ?? 'carvalho';
+      const scale = 0.85 + hash2D(wx, wz, 63) * 0.55;
       const tree = createBiomeTree(treeStyle, this.textures, scale);
       tree.position.set(wx, groundHeightAt(wx, wz) - 0.08, wz);
       tree.rotation.y = hash2D(wx, wz, 79) * Math.PI * 2;
@@ -289,7 +335,9 @@ export class ChunkManager {
       });
     }
 
-    // 4. Instanced Biome Grass Tufts
+    // 4. Instanced Biome Grass Tufts, Flowers & Luminous Mushrooms
+    const dummy = new THREE.Object3D();
+
     const grassCount = Math.max(2, Math.round(biomeDef.grassDensity * this.foliageDensity));
     const tuftGeo = new THREE.ConeGeometry(0.16, 0.52, 4);
     tuftGeo.translate(0, 0.24, 0);
@@ -299,7 +347,6 @@ export class ChunkManager {
       metalness: 0,
     });
     const instGrass = new THREE.InstancedMesh(tuftGeo, tuftMat, grassCount);
-    const dummy = new THREE.Object3D();
     let placedGrass = 0;
 
     for (let g = 0; g < grassCount; g++) {
@@ -324,12 +371,85 @@ export class ChunkManager {
       tuftMat.dispose();
     }
 
-    // 5. Biome Boulders & Ruin Arches
-    if (hash2D(cx, cz, 211) > 0.35) {
+    // Instanced Biome Wildflowers
+    const flowerCount = Math.round(biomeDef.flowerDensity * this.foliageDensity);
+    if (flowerCount > 0) {
+      const flowerGeo = new THREE.OctahedronGeometry(0.12, 0);
+      flowerGeo.translate(0, 0.22, 0);
+      const flowerMat = new THREE.MeshStandardMaterial({
+        color: biomeDef.flowerHex,
+        emissive: centerBiome === 'floresta_encantada' ? biomeDef.flowerHex : 0x000000,
+        emissiveIntensity: centerBiome === 'floresta_encantada' ? 0.55 : 0,
+        roughness: 0.65,
+      });
+      const instFlower = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
+      let placedFlowers = 0;
+
+      for (let f = 0; f < flowerCount; f++) {
+        const wx = originX + (hash2D(cx * 53 + f, cz * 19, 149) - 0.5) * (CHUNK_SIZE - 3);
+        const wz = originZ + (hash2D(cx * 17, cz * 59 + f, 157) - 0.5) * (CHUNK_SIZE - 3);
+        const wy = groundHeightAt(wx, wz);
+        if (wy < WATER_LEVEL + 0.1 || roadFactorAt(wx, wz) > 0.25 || (wz >= 8 && wz <= 46 && Math.abs(wx) <= 25)) continue;
+        dummy.position.set(wx, wy, wz);
+        dummy.rotation.set(0, f * 0.9, 0);
+        const sc = 0.75 + hash2D(wx, wz, 163) * 0.65;
+        dummy.scale.setScalar(sc);
+        dummy.updateMatrix();
+        instFlower.setMatrixAt(placedFlowers++, dummy.matrix);
+      }
+      instFlower.count = placedFlowers;
+      instFlower.instanceMatrix.needsUpdate = true;
+      instFlower.computeBoundingSphere();
+      if (placedFlowers > 0) chunkGroup.add(instFlower);
+      else {
+        flowerGeo.dispose();
+        flowerMat.dispose();
+      }
+    }
+
+    // Instanced Forest / Swamp / Enchanted Mushrooms
+    const mushroomCount = Math.round(biomeDef.mushroomDensity * this.foliageDensity);
+    if (mushroomCount > 0) {
+      const capGeo = new THREE.ConeGeometry(0.18, 0.18, 7);
+      capGeo.translate(0, 0.22, 0);
+      const isGlowing = centerBiome === 'floresta_encantada' || centerBiome === 'pantano' || centerBiome === 'transcendental';
+      const capHex = centerBiome === 'floresta_encantada' ? 0x67e8f9 : centerBiome === 'pantano' ? 0xa855f7 : 0xef4444;
+      const capMat = new THREE.MeshStandardMaterial({
+        color: capHex,
+        emissive: isGlowing ? capHex : 0x000000,
+        emissiveIntensity: isGlowing ? 0.75 : 0,
+        roughness: 0.55,
+      });
+      const instMush = new THREE.InstancedMesh(capGeo, capMat, mushroomCount);
+      let placedMush = 0;
+
+      for (let m = 0; m < mushroomCount; m++) {
+        const wx = originX + (hash2D(cx * 61 + m, cz * 29, 181) - 0.5) * (CHUNK_SIZE - 4);
+        const wz = originZ + (hash2D(cx * 31, cz * 67 + m, 191) - 0.5) * (CHUNK_SIZE - 4);
+        const wy = groundHeightAt(wx, wz);
+        if (wy < WATER_LEVEL + 0.1 || roadFactorAt(wx, wz) > 0.25) continue;
+        dummy.position.set(wx, wy, wz);
+        dummy.rotation.set(0, m * 1.1, 0);
+        dummy.scale.setScalar(0.8 + hash2D(wx, wz, 197) * 0.7);
+        dummy.updateMatrix();
+        instMush.setMatrixAt(placedMush++, dummy.matrix);
+      }
+      instMush.count = placedMush;
+      instMush.instanceMatrix.needsUpdate = true;
+      instMush.computeBoundingSphere();
+      if (placedMush > 0) chunkGroup.add(instMush);
+      else {
+        capGeo.dispose();
+        capMat.dispose();
+      }
+    }
+
+    // 5. Varied Boulders, Fallen Forest Logs & Biome Ruin Arches
+    if (hash2D(cx, cz, 211) > 0.32) {
       const rx = originX + (hash2D(cx, cz, 223) - 0.5) * (CHUNK_SIZE - 8);
       const rz = originZ + (hash2D(cx, cz, 227) - 0.5) * (CHUNK_SIZE - 8);
-      if (!isSafeHubPoint(rx, rz)) {
-        const sc = 1.0 + hash2D(rx, rz, 233) * 0.65;
+      if (!isSafeHubPoint(rx, rz) && !isNearPoi(rx, rz, 6)) {
+        const sc = 1.0 + hash2D(rx, rz, 233) * 0.7;
         const rock = createRockCluster(this.textures, sc);
         rock.position.set(rx, groundHeightAt(rx, rz), rz);
         rock.rotation.y = hash2D(rx, rz, 239) * Math.PI * 2;
@@ -344,10 +464,28 @@ export class ChunkManager {
       }
     }
 
-    if (centerBiome === 'ruinas' && hash2D(cx, cz, 307) > 0.55) {
+    if (
+      (centerBiome === 'floresta' || centerBiome === 'floresta_encantada' || centerBiome === 'pantano') &&
+      hash2D(cx, cz, 271) > 0.5
+    ) {
+      const lx = originX + (hash2D(cx, cz, 277) - 0.5) * (CHUNK_SIZE - 10);
+      const lz = originZ + (hash2D(cx, cz, 281) - 0.5) * (CHUNK_SIZE - 10);
+      if (!isSafeHubPoint(lx, lz) && !isNearPoi(lx, lz, 6)) {
+        const log = createFallenLog(this.textures, biomeDef.grassHex);
+        log.position.set(lx, groundHeightAt(lx, lz), lz);
+        log.rotation.y = hash2D(lx, lz, 283) * Math.PI;
+        chunkGroup.add(log);
+        obstacles.push({ x: lx, z: lz, radius: 0.9, height: 0.8, kind: 'prop' });
+      }
+    }
+
+    if (
+      (centerBiome === 'ruinas' || centerBiome === 'celestial' || centerBiome === 'transcendental') &&
+      hash2D(cx, cz, 307) > 0.52
+    ) {
       const px = originX + (hash2D(cx, cz, 311) - 0.5) * 20;
       const pz = originZ + (hash2D(cx, cz, 313) - 0.5) * 20;
-      if (!isSafeHubPoint(px, pz)) {
+      if (!isSafeHubPoint(px, pz) && !isNearPoi(px, pz, 8)) {
         const broken = hash2D(px, pz, 317) > 0.45;
         const pillar = createRuinPillar(this.textures, 4.8, broken);
         pillar.position.set(px, groundHeightAt(px, pz), pz);
@@ -356,18 +494,97 @@ export class ChunkManager {
       }
     }
 
-    // 6. Interactive Gatherable Resource Nodes (1-3 per chunk)
-    const nodeAttempts = 2 + (hash2D(cx, cz, 401) > 0.55 ? 1 : 0);
+    // 6. Special Named Points of Interest (POIs) & Guaranteed Treasure Chests
+    const halfChunk = CHUNK_SIZE * 0.5;
     const now = Date.now();
+
+    for (const poi of WORLD_POIS) {
+      if (
+        poi.x >= originX - halfChunk &&
+        poi.x < originX + halfChunk &&
+        poi.z >= originZ - halfChunk &&
+        poi.z < originZ + halfChunk
+      ) {
+        const py = groundHeightAt(poi.x, poi.z);
+        let landmark: THREE.Group;
+        if (poi.kind === 'camp') landmark = createPoiCamp(this.textures);
+        else if (poi.kind === 'waterfall') landmark = createPoiWaterfall(this.textures);
+        else if (poi.kind === 'oasis') landmark = createPoiDesertOasis(this.textures);
+        else if (poi.kind === 'ruin_fort') {
+          landmark = createPoiRuinedFortress(
+            this.textures,
+            poi.biome === 'terras_demoniacas' ? 0x2f1820 : 0x5b6472,
+            poi.biome === 'terras_demoniacas' ? 0xf43f5e : 0x38bdf8,
+          );
+        } else if (poi.biome === 'celestial') {
+          landmark = createPoiMonument(this.textures, 'celestial', 0xe2dcd0, 0xfbbf24);
+        } else if (poi.biome === 'transcendental') {
+          landmark = createPoiMonument(this.textures, 'astral', 0x312e81, 0xc084fc);
+        } else if (poi.kind === 'crater') {
+          landmark = createPoiMonument(this.textures, 'crater', 0x261d1d, 0xf97316);
+        } else {
+          landmark = createPoiMonument(
+            this.textures,
+            'tower',
+            poi.biome === 'neve' ? 0x94a3b8 : 0x475569,
+            poi.biome === 'neve' ? 0x7dd3fc : 0xa855f7,
+          );
+        }
+
+        landmark.position.set(poi.x, py, poi.z);
+        chunkGroup.add(landmark);
+
+        // Place POI Treasure Chest nearby
+        const chestX = poi.x + 2.2;
+        const chestZ = poi.z + 2.4;
+        const chestId = `poi_chest_${poi.id}`;
+        const chestMeta = NODE_LABELS[poi.chestType];
+        const chestMesh = createGatherNodeMesh(poi.chestType, this.textures);
+        chestMesh.position.set(chestX, groundHeightAt(chestX, chestZ), chestZ);
+        chestMesh.rotation.y = 0.4;
+        const cooldownUntil = this.harvestedCooldowns[chestId] ?? 0;
+        chestMesh.visible = now >= cooldownUntil;
+        chunkGroup.add(chestMesh);
+
+        gatherNodes.push({
+          id: chestId,
+          nodeType: poi.chestType,
+          label: `${chestMeta.label} (${poi.name})`,
+          itemId: chestMeta.itemId,
+          x: chestX,
+          z: chestZ,
+          isChest: true,
+          rarity: chestMeta.rarity,
+          mesh: chestMesh,
+          cooldownUntil,
+        });
+      }
+    }
+
+    // 7. Interactive Gatherable Resource Nodes + Occasional Wilderness Chests
+    const nodeAttempts = 2 + (hash2D(cx, cz, 401) > 0.55 ? 1 : 0);
     for (let n = 0; n < nodeAttempts; n++) {
       const nx = originX + (hash2D(cx * 11 + n, cz * 17, 409) - 0.5) * (CHUNK_SIZE - 6);
       const nz = originZ + (hash2D(cx * 29, cz * 19 + n, 419) - 0.5) * (CHUNK_SIZE - 6);
-      if (isSafeHubPoint(nx, nz)) continue;
+      if (isSafeHubPoint(nx, nz) || isNearPoi(nx, nz, 5.5)) continue;
 
       const nodeBiome = getBiomeAt(nx, nz);
       const nDef = BIOME_DEFINITIONS[nodeBiome];
-      const nIdx = Math.floor(hash2D(nx, nz, 431) * nDef.gatherNodes.length);
-      const nodeType = nDef.gatherNodes[nIdx] ?? 'wood';
+      const chestRoll = hash2D(nx, nz, 463);
+
+      let nodeType: GatherNodeType;
+      if (n === 0 && chestRoll > 0.87) {
+        nodeType =
+          nDef.recommendedLevel >= 14
+            ? 'hidden_relic'
+            : nDef.recommendedLevel >= 6
+              ? 'chest_rare'
+              : 'chest_wood';
+      } else {
+        const nIdx = Math.floor(hash2D(nx, nz, 431) * nDef.gatherNodes.length);
+        nodeType = nDef.gatherNodes[nIdx] ?? 'wood';
+      }
+
       const meta = NODE_LABELS[nodeType];
       const nodeId = `node_${cx}_${cz}_${n}`;
 
@@ -385,6 +602,8 @@ export class ChunkManager {
         itemId: meta.itemId,
         x: nx,
         z: nz,
+        isChest: meta.isChest,
+        rarity: meta.rarity,
         mesh,
         cooldownUntil,
       });
@@ -392,7 +611,7 @@ export class ChunkManager {
       obstacles.push({
         x: nx,
         z: nz,
-        radius: 0.55,
+        radius: 0.58,
         height: 1.0,
         kind: 'node',
       });
@@ -436,7 +655,8 @@ export class ChunkManager {
   }
 
   public harvestNode(node: GatherNodeInstance): number {
-    const until = Date.now() + GATHER_RESPAWN_MS;
+    const respawnMs = node.isChest ? CHEST_RESPAWN_MS : GATHER_RESPAWN_MS;
+    const until = Date.now() + respawnMs;
     node.cooldownUntil = until;
     node.mesh.visible = false;
     this.harvestedCooldowns[node.id] = until;

@@ -703,6 +703,170 @@ const RAW_ITEMS: RawItemDefinition[] = [
     sellPrice: 195,
     maxStack: 50,
   },
+  {
+    id: 'mat_herb_lunar',
+    name: 'Erva Lunar Luminescente',
+    category: 'material',
+    rarity: 'epic',
+    description: 'Erva brilhante colhida na Floresta Encantada e sob a luz da lua.',
+    levelReq: 5,
+    price: 185,
+    sellPrice: 135,
+    maxStack: 50,
+    merchantTypes: ['pocoes', 'raros'],
+  },
+  {
+    id: 'mat_ore_mithril',
+    name: 'Minério de Mithril',
+    category: 'material',
+    rarity: 'rare',
+    description: 'Metal leve e brilhante encontrado nas montanhas nevadas e ruínas profundas.',
+    levelReq: 6,
+    price: 210,
+    sellPrice: 155,
+    maxStack: 50,
+    merchantTypes: ['ferreiro', 'raros'],
+  },
+  {
+    id: 'mat_crystal_astral',
+    name: 'Cristal Astral',
+    category: 'material',
+    rarity: 'legendary',
+    description: 'Fragmento cósmico das Terras Celestiais e da Dimensão Transcendental.',
+    levelReq: 12,
+    price: 420,
+    sellPrice: 310,
+    maxStack: 50,
+    merchantTypes: ['raros'],
+  },
+  {
+    id: 'mat_hydra_fang',
+    name: 'Presa Venenosa da Hidra',
+    category: 'material',
+    rarity: 'epic',
+    description: 'Presa colossal obtida ao derrotar a Hidra dos pântanos.',
+    levelReq: 10,
+    price: 380,
+    sellPrice: 280,
+    maxStack: 50,
+  },
+  {
+    id: 'mat_lich_phylactery',
+    name: 'Filactério do Lich',
+    category: 'material',
+    rarity: 'epic',
+    description: 'Relíquia arcana deixada por necromantes supremos.',
+    levelReq: 10,
+    price: 410,
+    sellPrice: 300,
+    maxStack: 50,
+  },
+  {
+    id: 'mat_dragon_scale',
+    name: 'Escama do Dragão de Ignis',
+    category: 'material',
+    rarity: 'legendary',
+    description: 'Escama dracônica forjada em chamas eternas.',
+    levelReq: 14,
+    price: 680,
+    sellPrice: 510,
+    maxStack: 50,
+  },
+  {
+    id: 'mat_celestial_feather',
+    name: 'Pluma Solar do Serafim',
+    category: 'material',
+    rarity: 'mythic',
+    description: 'Asa radiante deixada pelo Guardião Celestial de Solaris.',
+    levelReq: 16,
+    price: 920,
+    sellPrice: 690,
+    maxStack: 50,
+  },
+  {
+    id: 'mat_demon_heart',
+    name: 'Coração Abissal Demoníaco',
+    category: 'material',
+    rarity: 'mythic',
+    description: 'Núcleo ardente tomado do Senhor Demônio.',
+    levelReq: 16,
+    price: 960,
+    sellPrice: 720,
+    maxStack: 50,
+  },
+  {
+    id: 'mat_astral_core',
+    name: 'Núcleo Cósmico Transcendental',
+    category: 'material',
+    rarity: 'mythic',
+    description: 'Singularidade cristalina que pulsa além do tempo e do espaço.',
+    levelReq: 20,
+    price: 1400,
+    sellPrice: 1050,
+    maxStack: 50,
+  },
+  {
+    id: 'sword_celestial_dawn',
+    name: 'Aurora Dourada do Serafim',
+    category: 'weapon_sword',
+    rarity: 'legendary',
+    equipSlot: 'weapon',
+    description: 'Espada sagrada banhada em luz solar capaz de cortar trevas ancestrais.',
+    levelReq: 12,
+    price: 2600,
+    sellPrice: 1100,
+    merchantTypes: ['raros'],
+    stats: { strength: 64, agility: 22, intelligence: 16, maxHp: 90 },
+    visual: {
+      primaryHex: 0xfef9c3,
+      accentHex: 0xf59e0b,
+      glowHex: 0xfde047,
+      weaponKind: 'greatsword',
+    },
+  },
+  {
+    id: 'staff_transcendental_void',
+    name: 'Cetro da Singularidade Astral',
+    category: 'weapon_staff',
+    rarity: 'mythic',
+    equipSlot: 'weapon',
+    description: 'Relíquia cósmica obtida nos confins da Dimensão Transcendental.',
+    levelReq: 15,
+    price: 4200,
+    sellPrice: 1750,
+    stats: { intelligence: 88, maxMana: 200, strength: 30, agility: 20 },
+    visual: {
+      primaryHex: 0x312e81,
+      accentHex: 0xf0abfc,
+      glowHex: 0xc084fc,
+      weaponKind: 'staff',
+    },
+  },
+  {
+    id: 'armor_dragonscale_ignis',
+    name: 'Couraça de Escamas de Ignis',
+    category: 'armor',
+    rarity: 'legendary',
+    equipSlot: 'armor',
+    description: 'Armadura forjada com escamas do Dragão Ancião e mithril puro.',
+    levelReq: 12,
+    price: 2400,
+    sellPrice: 1000,
+    stats: { defense: 48, maxHp: 210, strength: 14 },
+    visual: { primaryHex: 0x7f1d1d, accentHex: 0xf59e0b, glowHex: 0xfb923c },
+  },
+  {
+    id: 'ring_transcendental_halo',
+    name: 'Halo Cósmico de Aetherion',
+    category: 'ring',
+    rarity: 'mythic',
+    equipSlot: 'ring',
+    description: 'Anel transcendental que eleva energia vital e poder arcano ao auge.',
+    levelReq: 14,
+    price: 3800,
+    sellPrice: 1600,
+    stats: { strength: 30, defense: 26, agility: 24, intelligence: 34, maxHp: 180, maxMana: 120 },
+  },
 ];
 
 export const ITEM_CATALOG: ItemDefinition[] = RAW_ITEMS.map((item) => ({
@@ -738,7 +902,7 @@ export function rollMonsterDrop(
 
   if (Math.random() < 0.16) {
     if (monsterLevel >= 9) {
-      const high = ['sword_mythic_abyssal', 'armor_mythic_seraph', 'ring_dragon_heart'];
+      const high = ['sword_mythic_abyssal', 'armor_mythic_seraph', 'ring_dragon_heart', 'armor_dragonscale_ignis'];
       return high[Math.floor(Math.random() * high.length)];
     }
     if (monsterLevel >= 5) {
@@ -749,6 +913,40 @@ export function rollMonsterDrop(
     return low[Math.floor(Math.random() * low.length)];
   }
   return null;
+}
+
+export function rollChestLoot(
+  chestType: 'chest_wood' | 'chest_rare' | 'chest_mythic' | 'hidden_relic',
+): { coins: number; xp: number; itemIds: string[] } {
+  if (chestType === 'chest_mythic') {
+    const gear = ['sword_celestial_dawn', 'staff_transcendental_void', 'armor_dragonscale_ignis', 'ring_transcendental_halo', 'sword_mythic_abyssal'];
+    return {
+      coins: 260 + Math.floor(Math.random() * 190),
+      xp: 180,
+      itemIds: ['mat_crystal_astral', 'potion_hp_greater', gear[Math.floor(Math.random() * gear.length)]],
+    };
+  }
+  if (chestType === 'hidden_relic') {
+    const gear = ['helm_arcane_crown', 'gloves_runic', 'boots_titan', 'ring_dragon_heart'];
+    return {
+      coins: 190 + Math.floor(Math.random() * 140),
+      xp: 140,
+      itemIds: ['mat_crystal_astral', 'mat_herb_lunar', gear[Math.floor(Math.random() * gear.length)]],
+    };
+  }
+  if (chestType === 'chest_rare') {
+    const gear = ['sword_aether_claymore', 'armor_citadel_plate', 'ring_aether_loop', 'boots_windstep'];
+    return {
+      coins: 110 + Math.floor(Math.random() * 90),
+      xp: 90,
+      itemIds: ['mat_ore_mithril', 'potion_hp_greater', gear[Math.floor(Math.random() * gear.length)]],
+    };
+  }
+  return {
+    coins: 45 + Math.floor(Math.random() * 45),
+    xp: 45,
+    itemIds: ['potion_hp_small', Math.random() < 0.5 ? 'mat_ore_iron' : 'mat_herb_rare'],
+  };
 }
 
 export function getStarterWeaponForClass(avatarId: AvatarId): string {

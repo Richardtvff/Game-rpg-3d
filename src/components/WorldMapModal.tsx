@@ -1,8 +1,9 @@
 import React from 'react';
-import { Compass, Map as MapIcon, MapPin, Navigation, X } from 'lucide-react';
+import { Compass, Crown, Map as MapIcon, MapPin, Navigation, Sparkles, X } from 'lucide-react';
+import { WORLD_BOSS_SPOTS } from '../game/entities/EnemyManager';
 import { QUEST_CATALOG, WORLD_NPCS } from '../game/rpg/QuestCatalog';
 import { PlayerRpgProfile, WorldZoneId } from '../game/types';
-import { ZONE_CATALOG } from '../game/world/WorldNoise';
+import { WORLD_POIS, ZONE_CATALOG } from '../game/world/WorldNoise';
 
 interface WorldMapModalProps {
   isOpen: boolean;
@@ -19,10 +20,15 @@ const ZONE_ORDER: WorldZoneId[] = [
   'whispering_forest',
   'ancient_ruins',
   'royal_castle',
-  'abyssal_dungeon',
+  'enchanted_forest',
   'shadow_swamp',
+  'golden_desert',
+  'abyssal_dungeon',
   'snow_peaks',
   'volcanic_wastes',
+  'celestial_highlands',
+  'demonic_wastes',
+  'transcendental_rift',
 ];
 
 // Map coordinates -160..+160 -> 0..100%
@@ -48,6 +54,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   const activeQuestCount = Object.values(profile.quests).filter(
     (q) => q.status === 'active' || q.status === 'ready',
   ).length;
+  const nowMs = Date.now();
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-3 sm:p-4">
@@ -58,7 +65,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             <MapIcon className="h-5 w-5 text-emerald-400" />
             <div>
               <h2 className="font-display text-lg sm:text-xl font-bold text-white">
-                Mapa do Mundo Aberto · Aetheria
+                Mapa do Mundo Aberto · Aetheria (11 Biomas)
               </h2>
               <p className="text-xs text-slate-400 font-mono-num">
                 Posição: X {Math.round(playerPos.x)} · Z {Math.round(playerPos.z)} · Chunk ({chunkCoord.cx}, {chunkCoord.cz}) · Missões Ativas: {activeQuestCount}/{QUEST_CATALOG.length}
@@ -77,72 +84,84 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
         </div>
 
         <div className="mt-4 flex-1 overflow-y-auto custom-scroll grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Interactive Biome Map Canvas */}
-          <div className="lg:col-span-7 relative aspect-square w-full max-h-[56vh] rounded-2xl border border-slate-700 bg-[#14231d] overflow-hidden shadow-inner">
-            {/* Biome Quadrants */}
-            {/* North Snow Peaks */}
-            <div
-              className="absolute inset-x-0 top-0 h-[18%] bg-sky-200/20 border-b border-sky-300/20 flex items-start justify-center pt-1.5 text-[10px] font-bold text-sky-200"
-            >
-              Montanhas Nevadas (Norte)
+          {/* Interactive 11-Biome Map Canvas */}
+          <div className="lg:col-span-7 relative aspect-square w-full max-h-[58vh] rounded-2xl border border-slate-700 bg-[#17281e] overflow-hidden shadow-inner">
+            {/* Outer Corner End-Game Biomes */}
+            {/* NW: Celestial Highlands */}
+            <div className="absolute left-0 top-0 h-[25%] w-[26%] bg-amber-200/20 border-r border-b border-amber-300/25 flex items-start justify-start p-1.5 text-[9px] font-bold text-amber-200">
+              Celestial
             </div>
-            {/* West Dense Forest */}
-            <div
-              className="absolute left-0 top-[18%] bottom-[22%] w-[42%] bg-emerald-900/35 flex items-center justify-start pl-3 text-[10px] font-bold text-emerald-300"
-            >
-              Floresta Densa
+            {/* N: Snow Peaks */}
+            <div className="absolute left-[26%] right-[26%] top-0 h-[22%] bg-sky-200/20 border-b border-sky-300/20 flex items-start justify-center pt-1.5 text-[10px] font-bold text-sky-200">
+              Picos Nevados
             </div>
-            {/* East Ancient Ruins */}
-            <div
-              className="absolute right-0 top-[18%] bottom-[38%] w-[42%] bg-slate-700/35 flex items-center justify-end pr-3 text-[10px] font-bold text-slate-300"
-            >
-              Ruínas Antigas
-            </div>
-            {/* South Shadow Swamp */}
-            <div
-              className="absolute left-0 bottom-0 h-[22%] w-[58%] bg-lime-950/50 border-t border-lime-700/30 flex items-end justify-start p-2 text-[10px] font-bold text-lime-300"
-            >
-              Pântano das Brumas
-            </div>
-            {/* South-East Volcanic Wastes */}
-            <div
-              className="absolute right-0 bottom-0 h-[38%] w-[42%] bg-orange-950/45 border-t border-l border-orange-600/30 flex items-end justify-end p-2 text-[10px] font-bold text-orange-300"
-            >
-              Área Vulcânica
+            {/* NE: Transcendental Rift */}
+            <div className="absolute right-0 top-0 h-[25%] w-[26%] bg-fuchsia-900/35 border-l border-b border-fuchsia-400/30 flex items-start justify-end p-1.5 text-[9px] font-bold text-fuchsia-200">
+              Transcendental
             </div>
 
-            {/* Winding River Band */}
+            {/* W Outer: Enchanted Forest */}
+            <div className="absolute left-0 top-[25%] h-[42%] w-[24%] bg-teal-900/40 border-r border-teal-400/25 flex items-center justify-start pl-1.5 text-[9px] font-bold text-teal-200">
+              Fl. Encantada
+            </div>
+            {/* W Inner: Whispering Forest */}
+            <div className="absolute left-[24%] top-[22%] h-[45%] w-[19%] bg-emerald-900/35 flex items-center justify-center text-[9px] font-bold text-emerald-300">
+              Floresta
+            </div>
+
+            {/* E Inner: Ancient Ruins */}
+            <div className="absolute right-[22%] top-[22%] h-[36%] w-[20%] bg-slate-700/35 flex items-center justify-center text-[9px] font-bold text-slate-300">
+              Ruínas
+            </div>
+            {/* E Outer: Volcanic Wastes */}
+            <div className="absolute right-0 top-[25%] h-[42%] w-[22%] bg-orange-950/50 border-l border-orange-500/30 flex items-center justify-end pr-1.5 text-[9px] font-bold text-orange-300">
+              Vulcão
+            </div>
+
+            {/* SW: Shadow Swamp */}
+            <div className="absolute left-0 bottom-0 h-[33%] w-[42%] bg-lime-950/55 border-t border-lime-700/30 flex items-end justify-start p-2 text-[10px] font-bold text-lime-300">
+              Pântano das Brumas
+            </div>
+            {/* S Center: Golden Desert */}
+            <div className="absolute left-[42%] right-[26%] bottom-0 h-[28%] bg-amber-700/35 border-t border-amber-400/30 flex items-end justify-center pb-2 text-[10px] font-bold text-amber-200">
+              Deserto Dourado
+            </div>
+            {/* SE: Demonic Wastes */}
+            <div className="absolute right-0 bottom-0 h-[33%] w-[26%] bg-rose-950/60 border-t border-l border-rose-500/35 flex items-end justify-end p-2 text-[9px] font-bold text-rose-300">
+              Terras Demoníacas
+            </div>
+
+            {/* Winding Rivers */}
             <div
-              className="absolute inset-x-0 h-2.5 bg-sky-500/40"
+              className="absolute inset-x-0 h-2 bg-sky-500/35"
               style={{ top: `${toPct(56)}%` }}
               title="Rio do Vale"
             />
             <div
-              className="absolute top-0 bottom-[40%] w-2 bg-sky-500/35"
+              className="absolute top-0 bottom-[38%] w-1.5 bg-sky-500/35"
               style={{ left: `${toPct(-46)}%` }}
               title="Riacho da Floresta"
             />
 
             {/* Imperial Roads */}
             <div
-              className="absolute top-[28%] bottom-[25%] w-1 bg-amber-200/25 -translate-x-1/2"
+              className="absolute top-[25%] bottom-[22%] w-1 bg-amber-200/25 -translate-x-1/2"
               style={{ left: '50%' }}
             />
             <div
-              className="absolute left-[22%] right-[22%] h-1 bg-amber-200/25 -translate-y-1/2"
+              className="absolute left-[20%] right-[20%] h-1 bg-amber-200/25 -translate-y-1/2"
               style={{ top: `${toPct(6)}%` }}
             />
 
-            {/* Landmarks */}
-            {/* Royal Castle */}
+            {/* Castelo Real */}
             <div
               style={{ left: `${toPct(0)}%`, top: `${toPct(-69)}%` }}
               className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center"
               title="Castelo Real"
             >
-              <span className="h-3.5 w-3.5 rounded bg-amber-400 border border-white shadow" />
-              <span className="mt-0.5 rounded bg-slate-950/80 px-1 text-[9px] font-bold text-amber-200 whitespace-nowrap">
-                Castelo Real
+              <span className="h-3 w-3 rounded bg-amber-400 border border-white shadow" />
+              <span className="mt-0.5 rounded bg-slate-950/80 px-1 text-[8px] font-bold text-amber-200 whitespace-nowrap">
+                Castelo
               </span>
             </div>
 
@@ -152,8 +171,8 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center"
               title="Masmorra Abissal"
             >
-              <span className="h-3.5 w-3.5 rounded bg-violet-400 border border-white shadow" />
-              <span className="mt-0.5 rounded bg-slate-950/80 px-1 text-[9px] font-bold text-violet-200 whitespace-nowrap">
+              <span className="h-3 w-3 rounded bg-violet-400 border border-white shadow" />
+              <span className="mt-0.5 rounded bg-slate-950/80 px-1 text-[8px] font-bold text-violet-200 whitespace-nowrap">
                 Masmorra
               </span>
             </div>
@@ -164,11 +183,43 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center"
               title="Vila de Aetheria"
             >
-              <span className="h-4 w-4 rounded-full bg-emerald-400 border-2 border-white shadow" />
-              <span className="mt-0.5 rounded bg-slate-950/85 px-1.5 text-[9px] font-bold text-emerald-200 whitespace-nowrap">
+              <span className="h-3.5 w-3.5 rounded-full bg-emerald-400 border-2 border-white shadow" />
+              <span className="mt-0.5 rounded bg-slate-950/85 px-1 text-[8px] font-bold text-emerald-200 whitespace-nowrap">
                 Vila de Aetheria
               </span>
             </div>
+
+            {/* 11 Points of Interest */}
+            {WORLD_POIS.map((poi) => (
+              <div
+                key={poi.id}
+                style={{ left: `${toPct(poi.x)}%`, top: `${toPct(poi.z)}%` }}
+                className="absolute -translate-x-1/2 -translate-y-1/2"
+                title={`Ponto de Interesse: ${poi.name}`}
+              >
+                <Sparkles className="h-2.5 w-2.5 text-cyan-300 drop-shadow" />
+              </div>
+            ))}
+
+            {/* 8 World Boss Spots */}
+            {WORLD_BOSS_SPOTS.map((boss) => {
+              const respawnAt = profile.defeatedBosses?.[boss.id] ?? 0;
+              const onCooldown = respawnAt > nowMs;
+              return (
+                <div
+                  key={boss.id}
+                  style={{ left: `${toPct(boss.x)}%`, top: `${toPct(boss.z)}%` }}
+                  className="absolute -translate-x-1/2 -translate-y-1/2"
+                  title={`Chefe Nv.${boss.level}${onCooldown ? ' (Derrotado recentemente)' : ' (Ativo)'}`}
+                >
+                  <Crown
+                    className={`h-3 w-3 drop-shadow ${
+                      onCooldown ? 'text-slate-400 opacity-60' : 'text-amber-300'
+                    }`}
+                  />
+                </div>
+              );
+            })}
 
             {/* Shrines */}
             {shrines.map((s) => (
@@ -178,7 +229,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 className="absolute -translate-x-1/2 -translate-y-1/2"
                 title={s.name}
               >
-                <span className="block h-2.5 w-2.5 rotate-45 bg-sky-400 border border-white" />
+                <span className="block h-2 w-2 rotate-45 bg-sky-400 border border-white" />
               </div>
             ))}
 
@@ -190,14 +241,14 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 className="absolute -translate-x-1/2 -translate-y-1/2"
                 title={`${n.name} (${n.title})`}
               >
-                <span className="block h-2 w-2 rounded-full bg-amber-200" />
+                <span className="block h-1.5 w-1.5 rounded-full bg-amber-200" />
               </div>
             ))}
 
             {/* Player Live Position */}
             <div
               style={{ left: `${toPct(playerPos.x)}%`, top: `${toPct(playerPos.z)}%` }}
-              className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center"
+              className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center z-10"
             >
               <div className="flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-rose-500 shadow-lg">
                 <Navigation className="h-3 w-3 text-white" />
@@ -207,8 +258,10 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               </span>
             </div>
 
-            <div className="absolute bottom-2 left-2 rounded-lg bg-slate-950/80 px-2 py-1 text-[10px] text-slate-300">
-              Mundo contínuo sem barreiras além das bordas do mapa
+            <div className="absolute bottom-2 left-2 flex flex-wrap items-center gap-2 rounded-lg bg-slate-950/85 px-2 py-1 text-[9px] text-slate-300">
+              <span className="text-cyan-300">✦ Ponto de Interesse</span>
+              <span>·</span>
+              <span className="text-amber-300">👑 Chefe Mundial</span>
             </div>
           </div>
 
@@ -217,14 +270,14 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-sky-300">
                 <Compass className="h-4 w-4" />
-                <span>Regiões & Biomas</span>
+                <span>14 Regiões & 11 Biomas</span>
               </div>
               <span className="font-mono-num text-xs font-semibold text-emerald-300">
                 {profile.discoveredZones.length}/{ZONE_ORDER.length} Descobertas
               </span>
             </div>
 
-            <div className="space-y-2 max-h-[48vh] overflow-y-auto custom-scroll pr-1">
+            <div className="space-y-2 max-h-[50vh] overflow-y-auto custom-scroll pr-1">
               {ZONE_ORDER.map((zId) => {
                 const z = ZONE_CATALOG[zId];
                 const discovered = profile.discoveredZones.includes(zId);

@@ -10,10 +10,12 @@ import {
   FlaskConical,
   Map as MapIcon,
   MessageCircle,
+  Moon,
   Pause,
   Pickaxe,
   ScrollText,
   Sparkles,
+  Sun,
   Volume2,
   VolumeX,
   Zap,
@@ -187,9 +189,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
             </div>
             <span className="text-slate-700">|</span>
-            <div className="font-mono-num text-[11px] text-slate-400">
-              Chunk ({stats.chunkCoord.cx},{stats.chunkCoord.cz})
+            <div className="flex items-center gap-1 font-mono-num text-[11px] text-slate-200">
+              {stats.isNight ? (
+                <Moon className="h-3.5 w-3.5 text-indigo-300" />
+              ) : (
+                <Sun className="h-3.5 w-3.5 text-amber-300" />
+              )}
+              <span>{stats.worldTimeLabel}</span>
             </div>
+            {stats.activeEventLabel && (
+              <>
+                <span className="text-slate-700">|</span>
+                <div className="text-[11px] text-cyan-300">{stats.activeEventLabel}</div>
+              </>
+            )}
             <span className="text-slate-700">|</span>
             <div className="text-[11px] text-slate-300">
               Inimigos{' '}
@@ -370,7 +383,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       <div className="flex md:hidden flex-col items-center gap-1 pointer-events-none">
         <div className="rounded-lg border border-slate-700/70 bg-[#0b1120]/85 px-2.5 py-1 text-[11px] text-slate-200">
           {stats.currentZone.name} ·{' '}
-          <span className="text-sky-300">{stats.currentZone.levelRange}</span>
+          <span className="text-sky-300">{stats.currentZone.levelRange}</span> ·{' '}
+          <span className="text-amber-200">{stats.worldTimeLabel}</span>
           {settings.showPerfStats && (
             <span className="ml-2 font-mono-num text-emerald-300">{stats.fps} FPS</span>
           )}
@@ -412,10 +426,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <button
               type="button"
               onClick={onInteract}
-              className="pointer-events-auto rounded-xl border border-emerald-400/80 bg-[#0b1120]/92 px-4 py-2 text-sm font-semibold text-emerald-200 shadow-lg flex items-center gap-2 hover:bg-slate-900"
+              className={`pointer-events-auto rounded-xl border px-4 py-2 text-sm font-semibold shadow-lg flex items-center gap-2 hover:bg-slate-900 ${
+                stats.nearbyGatherNode.isChest
+                  ? 'border-amber-400/85 bg-[#0b1120]/92 text-amber-200'
+                  : 'border-emerald-400/80 bg-[#0b1120]/92 text-emerald-200'
+              }`}
             >
-              <Pickaxe className="h-4 w-4 text-emerald-400" />
-              <span>[E] Coletar {stats.nearbyGatherNode.label}</span>
+              <Pickaxe
+                className={`h-4 w-4 ${
+                  stats.nearbyGatherNode.isChest ? 'text-amber-400' : 'text-emerald-400'
+                }`}
+              />
+              <span>
+                [E] {stats.nearbyGatherNode.isChest ? 'Abrir' : 'Coletar'}{' '}
+                {stats.nearbyGatherNode.label}
+              </span>
             </button>
           )}
 

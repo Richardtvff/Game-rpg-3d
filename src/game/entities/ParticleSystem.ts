@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+const MAX_PARTICLES = 140;
+const MAX_RINGS = 20;
+
 interface Particle {
   mesh: THREE.Mesh;
   vel: THREE.Vector3;
@@ -34,14 +37,17 @@ export class ParticleSystem {
     speed = 5.5,
     gravity = 9.5,
   ) {
-    const mat = new THREE.MeshBasicMaterial({
+    const allowed = Math.min(count, Math.max(2, MAX_PARTICLES - this.particles.length));
+    if (allowed <= 0) return;
+
+    const baseMat = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
       opacity: 0.95,
     });
 
-    for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(this.sparkGeo, mat.clone());
+    for (let i = 0; i < allowed; i++) {
+      const mesh = new THREE.Mesh(this.sparkGeo, baseMat.clone());
       mesh.position.copy(pos);
       const angle = Math.random() * Math.PI * 2;
       const elev = (Math.random() - 0.15) * speed;
@@ -66,10 +72,18 @@ export class ParticleSystem {
         startScale,
       });
     }
-    mat.dispose();
+    baseMat.dispose();
   }
 
   public spawnShockwave(pos: THREE.Vector3, colorHex: number, maxRadius = 5.5) {
+    if (this.rings.length >= MAX_RINGS) {
+      const oldest = this.rings.shift();
+      if (oldest) {
+        this.group.remove(oldest.mesh);
+        (oldest.mesh.material as THREE.Material).dispose();
+      }
+    }
+
     const mat = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,

@@ -926,12 +926,28 @@ export class SoundEngine {
 
   public playGatherSound(nodeType: GatherNodeType, worldPos?: THREE.Vector3) {
     const ctx = this.ensureContext();
-    const bus = this.createOutputBus(worldPos, { reverbSend: 0.2 });
+    const bus = this.createOutputBus(worldPos, { reverbSend: 0.25 });
     if (!ctx || !bus) return;
 
     const now = ctx.currentTime;
-    if (nodeType.startsWith('ore') || nodeType.startsWith('crystal')) {
-      // Pickaxe metallic ring + crystal chime
+    if (nodeType.startsWith('chest') || nodeType === 'hidden_relic') {
+      const notes = nodeType === 'chest_mythic' || nodeType === 'hidden_relic'
+        ? [523.25, 659.25, 783.99, 1046.5]
+        : [440, 554.37, 659.25];
+      notes.forEach((f, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const t = now + idx * 0.055;
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, t);
+        gain.gain.setValueAtTime(0.14, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+        osc.connect(gain);
+        gain.connect(bus);
+        osc.start(t);
+        osc.stop(t + 0.38);
+      });
+    } else if (nodeType.startsWith('ore') || nodeType.startsWith('crystal')) {
       const ring = ctx.createOscillator();
       const gain = ctx.createGain();
       ring.type = 'triangle';
@@ -956,7 +972,6 @@ export class SoundEngine {
       thud.start(now);
       thud.stop(now + 0.15);
     } else {
-      // Herb rustle
       const rustle = this.createNoiseSource(ctx, 'white', 0.14);
       const bp = ctx.createBiquadFilter();
       bp.type = 'bandpass';
@@ -968,6 +983,29 @@ export class SoundEngine {
       bp.connect(gain);
       gain.connect(bus);
     }
+  }
+
+  public playBossPhase(worldPos?: THREE.Vector3) {
+    const ctx = this.ensureContext();
+    const bus = this.createOutputBus(worldPos, {
+      reverbSend: 0.4,
+      refDistance: 10,
+      maxDistance: 80,
+    });
+    if (!ctx || !bus) return;
+
+    const now = ctx.currentTime;
+    const sub = ctx.createOscillator();
+    const sGain = ctx.createGain();
+    sub.type = 'sawtooth';
+    sub.frequency.setValueAtTime(95, now);
+    sub.frequency.exponentialRampToValueAtTime(36, now + 0.55);
+    sGain.gain.setValueAtTime(0.24, now);
+    sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+    sub.connect(sGain);
+    sGain.connect(bus);
+    sub.start(now);
+    sub.stop(now + 0.62);
   }
 
   public playQuestComplete() {

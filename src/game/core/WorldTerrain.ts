@@ -7,14 +7,20 @@ import {
   createArmorWeaponShop,
   createBlacksmithForge,
   createDungeonGate,
+  createGardenBed,
   createMarketStall,
   createMedievalCastle,
   createPotionShop,
-  createTavernBuilding,
+  createVillageAnimal,
+  createVillageFountain,
   createVillageLantern,
+  createVillageSignpost,
   createVillageWell,
+  createWalkInInteriorBuilding,
   createWarehouseBuilding,
   createWatchtower,
+  getWalkInBuildingWallObstacles,
+  VillageAnimalInstance,
 } from '../assets/WorldStructures';
 import { WORLD_NPCS } from '../rpg/QuestCatalog';
 import {
@@ -45,7 +51,11 @@ export interface WorldNpcInstance {
   id: string;
   x: number;
   z: number;
+  homeX: number;
+  homeZ: number;
+  baseYaw: number;
   y: number;
+  patrolRadius: number;
   group: THREE.Group;
   markerMesh: THREE.Group;
   setMarker: (marker: 'none' | 'available' | 'turnin') => void;
@@ -61,6 +71,10 @@ export class WorldTerrain {
   public readonly chunkManager: ChunkManager;
 
   private dungeonVortex: THREE.Mesh | null = null;
+  private fountainCrystal: THREE.Mesh | null = null;
+  private villageAnimals: VillageAnimalInstance[] = [];
+  private nightGlowMeshes: THREE.Mesh[] = [];
+  private lastIsNight: boolean | null = null;
 
   constructor(textures: TextureBundle, harvestedNodes: Record<string, number> = {}) {
     this.chunkManager = new ChunkManager(textures, harvestedNodes);
@@ -74,7 +88,16 @@ export class WorldTerrain {
     this.buildRuneShrines(textures);
     this.buildRiverBridges(textures);
     this.buildWorldNpcs(textures);
+    this.buildVillageAnimals();
     this.group.add(this.customPropsGroup);
+
+    // Collect meshes tagged for dusk/night warm illumination
+    this.group.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (m.isMesh && m.userData?.nightGlow) {
+        this.nightGlowMeshes.push(m);
+      }
+    });
   }
 
   public get cameraColliders(): THREE.Object3D[] {
@@ -127,18 +150,55 @@ export class WorldTerrain {
       map: textures.cobbleAlbedo,
       roughness: 0.9,
     });
-    textures.cobbleAlbedo.repeat.set(9, 7);
-    const plaza = new THREE.Mesh(new THREE.BoxGeometry(34, 0.12, 28), plazaMat);
-    plaza.position.set(0, 0.04, 26);
+    textures.cobbleAlbedo.repeat.set(10, 8);
+    const plaza = new THREE.Mesh(new THREE.BoxGeometry(40, 0.12, 34), plazaMat);
+    plaza.position.set(0, 0.04, 27);
     plaza.receiveShadow = true;
     this.group.add(plaza);
 
-    // Central Well
+    // Ornate Central Village Fountain (replaces old center well spot)
+    const fountain = createVillageFountain(textures);
+    fountain.group.position.set(0, 0, 26);
+    this.group.add(fountain.group);
+    this.fountainCrystal = fountain.crystal;
+    this.staticCameraColliders.push(fountain.group);
+    this.staticObstacles.push({ x: 0, z: 26, radius: 2.55, height: 3.2, kind: 'prop' });
+
+    // Side Stone Well near Potion Shop
     const well = createVillageWell(textures);
-    well.position.set(0, 0, 26);
+    well.position.set(-9.2, 0, 26.5);
     this.group.add(well);
     this.staticCameraColliders.push(well);
-    this.staticObstacles.push({ x: 0, z: 26, radius: 1.4, height: 3.0, kind: 'prop' });
+    this.staticObstacles.push({ x: -9.2, z: 26.5, radius: 1.35, height: 3.0, kind: 'prop' });
+
+    // Flower Gardens framing the Fountain Plaza
+    const gardenSpots: Array<[number, number, number, number]> = [
+      [-4.6, 23.0, 0, 0xf472b6],
+      [4.6, 23.0, 0, 0xfbbf24],
+      [-4.6, 29.0, 0, 0x38bdf8],
+      [4.6, 29.0, 0, 0xa855f7],
+    ];
+    for (const [gx, gz, rot, color] of gardenSpots) {
+      const garden = createGardenBed(textures, color);
+      garden.position.set(gx, 0, gz);
+      garden.rotation.y = rot;
+      this.group.add(garden);
+      this.staticObstacles.push({ x: gx, z: gz, radius: 1.15, height: 0.8, kind: 'prop' });
+    }
+
+    // Directional Road Signposts
+    const signSpots: Array<[number, number, number]> = [
+      [-3.8, 10.5, 0.2],
+      [3.8, 49.0, -0.4],
+      [-11.5, 13.0, 1.1],
+    ];
+    for (const [sx, sz, rot] of signSpots) {
+      const sign = createVillageSignpost(textures);
+      sign.position.set(sx, groundHeightAt(sx, sz), sz);
+      sign.rotation.y = rot;
+      this.group.add(sign);
+      this.staticObstacles.push({ x: sx, z: sz, radius: 0.35, height: 2.4, kind: 'prop' });
+    }
 
     // Blacksmith Forge (East North)
     const forge = createBlacksmithForge(textures);
@@ -172,15 +232,29 @@ export class WorldTerrain {
     this.staticCameraColliders.push(armorShop);
     this.staticObstacles.push({ x: -14.8, z: 35, radius: 3.3, height: 5.5, kind: 'building' });
 
-    // 2-Story Village Tavern (South-Center)
-    const tavern = createTavernBuilding(textures);
-    tavern.position.set(-4.5, 0, 42.5);
-    tavern.rotation.y = Math.PI;
+    // Walk-In Accessible Village Tavern (South-Center, doorway faces -Z into the plaza!)
+    const tavernX = -4.5;
+    const tavernZ = 42.5;
+    const tavernRotY = Math.PI;
+    const tavern = createWalkInInteriorBuilding(textures, 'tavern');
+    tavern.position.set(tavernX, 0, tavernZ);
+    tavern.rotation.y = tavernRotY;
     this.group.add(tavern);
     this.staticCameraColliders.push(tavern);
-    this.staticObstacles.push({ x: -4.5, z: 42.5, radius: 4.1, height: 8, kind: 'building' });
+    this.staticObstacles.push(...getWalkInBuildingWallObstacles(tavernX, tavernZ, tavernRotY, 'tavern'));
 
-    // Village Supply Warehouse & Residential Houses
+    // Walk-In Accessible Guild Sanctuary & Library (East Village Entrance, doorway faces -X)
+    const guildX = 22.8;
+    const guildZ = 14.8;
+    const guildRotY = -Math.PI * 0.5;
+    const guildHall = createWalkInInteriorBuilding(textures, 'guild');
+    guildHall.position.set(guildX, 0, guildZ);
+    guildHall.rotation.y = guildRotY;
+    this.group.add(guildHall);
+    this.staticCameraColliders.push(guildHall);
+    this.staticObstacles.push(...getWalkInBuildingWallObstacles(guildX, guildZ, guildRotY, 'guild'));
+
+    // Village Supply Warehouse & Extra Residential Houses
     const warehouse = createWarehouseBuilding(textures);
     warehouse.position.set(7.5, 0, 42.5);
     warehouse.rotation.y = Math.PI;
@@ -191,6 +265,9 @@ export class WorldTerrain {
     const houses = [
       { x: -22.5, z: 29, rotY: Math.PI * 0.5, roofHex: 0x8a3426 },
       { x: 22.5, z: 29, rotY: -Math.PI * 0.5, roofHex: 0x854d0e },
+      { x: -22.5, z: 14.5, rotY: Math.PI * 0.45, roofHex: 0x3f6212 },
+      { x: -19.5, z: 42.5, rotY: Math.PI * 0.85, roofHex: 0x1e3a8a },
+      { x: 19.5, z: 42.5, rotY: -Math.PI * 0.85, roofHex: 0x7c2d12 },
     ];
     for (const h of houses) {
       const house = createArchitecturalBuilding(textures, { roofHex: h.roofHex });
@@ -203,9 +280,10 @@ export class WorldTerrain {
 
     // Market Stalls around Plaza
     const stalls: Array<[number, number, number, number]> = [
-      [5.5, 20.2, -0.35, 0xd97706],
-      [-5.5, 20.2, 0.35, 0x059669],
+      [5.5, 19.8, -0.35, 0xd97706],
+      [-5.5, 19.8, 0.35, 0x059669],
       [-4.2, 34.5, 2.8, 0x7c3aed],
+      [6.2, 33.8, -2.7, 0xe11d48],
     ];
     for (const [sx, sz, rot, color] of stalls) {
       const stall = createMarketStall(textures, color);
@@ -224,12 +302,14 @@ export class WorldTerrain {
       this.staticObstacles.push({ x: wx, z: 10.5, radius: 2.2, height: 11, kind: 'building' });
     }
 
-    // Warm Street Lanterns along Roads
+    // Warm Street Lanterns along Roads & Village Plaza
     const lanternCoords: Array<[number, number, number]> = [
       [-4.2, 13.5, 0],
       [4.2, 13.5, Math.PI],
-      [-4.8, 29.5, 0],
-      [4.8, 29.5, Math.PI],
+      [-7.2, 26.0, 0],
+      [7.2, 26.0, Math.PI],
+      [-4.8, 32.5, 0],
+      [4.8, 32.5, Math.PI],
       [-4.2, -16, 0],
       [4.2, -16, Math.PI],
     ];
@@ -240,6 +320,34 @@ export class WorldTerrain {
       post.rotation.y = rot;
       this.group.add(post);
       this.staticObstacles.push({ x: lx, z: lz, radius: 0.35, height: 3.2, kind: 'prop' });
+    }
+  }
+
+  private buildVillageAnimals() {
+    const configs: Array<{ kind: 'sheep' | 'dog' | 'bird'; x: number; z: number; r: number; speed: number; phase: number }> = [
+      { kind: 'sheep', x: -11.5, z: 17.5, r: 2.2, speed: 0.45, phase: 0.2 },
+      { kind: 'sheep', x: 11.2, z: 17.0, r: 2.0, speed: 0.4, phase: 2.1 },
+      { kind: 'dog', x: 2.4, z: 29.5, r: 3.4, speed: 0.72, phase: 1.1 },
+      { kind: 'bird', x: 0, z: 26, r: 6.5, speed: 0.9, phase: 0.0 },
+      { kind: 'bird', x: -8, z: 22, r: 5.5, speed: 0.8, phase: 2.6 },
+    ];
+
+    for (const c of configs) {
+      const animal = createVillageAnimal(c.kind);
+      const y = c.kind === 'bird' ? 6.2 : groundHeightAt(c.x, c.z);
+      animal.group.position.set(c.x, y, c.z);
+      this.group.add(animal.group);
+      this.villageAnimals.push({
+        kind: c.kind,
+        homeX: c.x,
+        homeZ: c.z,
+        radius: c.r,
+        speed: c.speed,
+        phase: c.phase,
+        group: animal.group,
+        head: animal.head,
+        legs: animal.legs,
+      });
     }
   }
 
@@ -336,22 +444,23 @@ export class WorldTerrain {
       {
         gender: 'male' | 'female';
         hairStyle: 'noble_swept' | 'long_ponytail' | 'spiky_hero' | 'braided_crown' | 'wind_bob';
+        patrolRadius: number;
       }
     > = {
-      npc_eldrin: { gender: 'male', hairStyle: 'noble_swept' },
-      npc_lyra: { gender: 'female', hairStyle: 'long_ponytail' },
-      npc_kael: { gender: 'male', hairStyle: 'spiky_hero' },
-      npc_vespera: { gender: 'female', hairStyle: 'braided_crown' },
-      npc_thorin: { gender: 'male', hairStyle: 'spiky_hero' },
-      npc_alira: { gender: 'female', hairStyle: 'wind_bob' },
-      npc_garrick: { gender: 'male', hairStyle: 'noble_swept' },
-      npc_seraphina: { gender: 'female', hairStyle: 'long_ponytail' },
-      npc_zarath: { gender: 'male', hairStyle: 'noble_swept' },
+      npc_eldrin: { gender: 'male', hairStyle: 'noble_swept', patrolRadius: 1.1 },
+      npc_lyra: { gender: 'female', hairStyle: 'long_ponytail', patrolRadius: 0 },
+      npc_kael: { gender: 'male', hairStyle: 'spiky_hero', patrolRadius: 1.6 },
+      npc_vespera: { gender: 'female', hairStyle: 'braided_crown', patrolRadius: 0.9 },
+      npc_thorin: { gender: 'male', hairStyle: 'spiky_hero', patrolRadius: 0 },
+      npc_alira: { gender: 'female', hairStyle: 'wind_bob', patrolRadius: 0 },
+      npc_garrick: { gender: 'male', hairStyle: 'noble_swept', patrolRadius: 0 },
+      npc_seraphina: { gender: 'female', hairStyle: 'long_ponytail', patrolRadius: 0 },
+      npc_zarath: { gender: 'male', hairStyle: 'noble_swept', patrolRadius: 1.2 },
     };
 
     for (const bp of WORLD_NPCS) {
       const y = groundHeightAt(bp.x, bp.z);
-      const style = npcStyles[bp.id] ?? { gender: 'male', hairStyle: 'noble_swept' };
+      const style = npcStyles[bp.id] ?? { gender: 'male', hairStyle: 'noble_swept', patrolRadius: 0 };
       const built = createStylizedNpcCharacter(textures, {
         robeHex: bp.robeHex,
         accentHex: bp.accentHex,
@@ -366,19 +475,25 @@ export class WorldTerrain {
       built.group.rotation.y = bp.facingYaw;
       this.group.add(built.group);
 
-      this.staticObstacles.push({
-        x: bp.x,
-        z: bp.z,
-        radius: 0.65,
-        height: 1.9,
-        kind: 'npc',
-      });
+      if (style.patrolRadius === 0) {
+        this.staticObstacles.push({
+          x: bp.x,
+          z: bp.z,
+          radius: 0.65,
+          height: 1.9,
+          kind: 'npc',
+        });
+      }
 
       this.npcs.push({
         id: bp.id,
         x: bp.x,
         z: bp.z,
+        homeX: bp.x,
+        homeZ: bp.z,
+        baseYaw: bp.facingYaw,
         y,
+        patrolRadius: style.patrolRadius,
         group: built.group,
         markerMesh: built.markerMesh,
         setMarker: built.setMarker,
@@ -405,7 +520,10 @@ export class WorldTerrain {
     let bestDist = maxRange;
     let best: NpcSummary | null = null;
     for (const bp of WORLD_NPCS) {
-      const d = Math.hypot(px - bp.x, pz - bp.z);
+      const liveNpc = this.npcs.find((n) => n.id === bp.id);
+      const nx = liveNpc?.x ?? bp.x;
+      const nz = liveNpc?.z ?? bp.z;
+      const d = Math.hypot(px - nx, pz - nz);
       if (d < bestDist) {
         bestDist = d;
         best = {
@@ -414,8 +532,8 @@ export class WorldTerrain {
           title: bp.title,
           role: bp.role,
           merchantId: bp.merchantId,
-          x: bp.x,
-          z: bp.z,
+          x: nx,
+          z: nz,
           greeting: bp.greeting,
           questMarker: giverMap[bp.id] ?? 'none',
         };
@@ -440,13 +558,14 @@ export class WorldTerrain {
         itemId: node.itemId,
         x: node.x,
         z: node.z,
+        isChest: node.isChest,
+        rarity: node.rarity,
       },
     };
   }
 
   /**
    * Resolves horizontal circle-vs-obstacle collision across both Village hubs and streamed chunks.
-   * Zero invisible arena boundary walls!
    */
   public resolveMovementCollision(
     x: number,
@@ -499,7 +618,7 @@ export class WorldTerrain {
     });
   }
 
-  public update(elapsed: number, playerX = 0, playerZ = 0) {
+  public update(elapsed: number, playerX = 0, playerZ = 0, isNight = false) {
     this.chunkManager.update(playerX, playerZ);
 
     for (const s of this.shrines) {
@@ -507,11 +626,75 @@ export class WorldTerrain {
       s.crystal.position.y = 2.35 + Math.sin(elapsed * 2.2 + s.id) * 0.14;
       s.ring.rotation.z = elapsed * (s.purified ? -1.4 : 0.7);
     }
+
+    if (this.fountainCrystal) {
+      this.fountainCrystal.rotation.y = elapsed * 1.4;
+      this.fountainCrystal.position.y = 2.85 + Math.sin(elapsed * 2.4) * 0.08;
+    }
+
+    // Animated NPC routines & idle breathing
     for (let i = 0; i < this.npcs.length; i++) {
       const n = this.npcs[i];
       n.markerMesh.position.y = 2.42 + Math.sin(elapsed * 2.6 + i) * 0.08;
       n.markerMesh.rotation.y = elapsed * 1.4;
+
+      const distToPlayer = Math.hypot(playerX - n.x, playerZ - n.z);
+      if (n.patrolRadius > 0 && distToPlayer > 4.2) {
+        const ang = elapsed * 0.42 + i * 1.7;
+        const nx = n.homeX + Math.cos(ang) * n.patrolRadius;
+        const nz = n.homeZ + Math.sin(ang) * n.patrolRadius;
+        n.x = nx;
+        n.z = nz;
+        n.group.position.set(nx, groundHeightAt(nx, nz), nz);
+        n.group.rotation.y = Math.atan2(-Math.sin(ang), Math.cos(ang));
+      } else if (distToPlayer <= 4.2) {
+        n.group.rotation.y = Math.atan2(playerX - n.x, playerZ - n.z);
+      } else {
+        n.group.rotation.y = n.baseYaw + Math.sin(elapsed * 0.7 + i) * 0.18;
+      }
+      n.group.scale.y = 1 + Math.sin(elapsed * 2.1 + i) * 0.014;
     }
+
+    // Animated Village Animals (only update when within 65m of player for Android perf)
+    if (Math.hypot(playerX, playerZ - 26) < 68) {
+      for (const a of this.villageAnimals) {
+        const t = elapsed * a.speed + a.phase;
+        if (a.kind === 'bird') {
+          const bx = a.homeX + Math.cos(t) * a.radius;
+          const bz = a.homeZ + Math.sin(t) * a.radius;
+          a.group.position.set(bx, 6.4 + Math.sin(t * 2.2) * 0.7, bz);
+          a.group.rotation.y = Math.atan2(-Math.sin(t), Math.cos(t));
+          const flap = Math.sin(elapsed * 12 + a.phase) * 0.55;
+          if (a.legs[0]) a.legs[0].rotation.z = flap;
+          if (a.legs[1]) a.legs[1].rotation.z = -flap;
+        } else {
+          const ax = a.homeX + Math.cos(t) * a.radius;
+          const az = a.homeZ + Math.sin(t * 0.85) * a.radius;
+          a.group.position.set(ax, groundHeightAt(ax, az), az);
+          a.group.rotation.y = Math.atan2(
+            -Math.sin(t) * a.radius,
+            Math.cos(t * 0.85) * 0.85 * a.radius,
+          );
+          const stride = Math.sin(elapsed * (a.kind === 'dog' ? 6.5 : 3.6) + a.phase) * 0.35;
+          a.legs.forEach((leg, idx) => {
+            leg.rotation.x = idx % 2 === 0 ? stride : -stride;
+          });
+          a.head.rotation.x = a.kind === 'sheep' ? Math.sin(elapsed * 1.3 + a.phase) * 0.18 + 0.1 : 0;
+        }
+      }
+    }
+
+    if (this.lastIsNight !== isNight) {
+      this.lastIsNight = isNight;
+      const intensity = isNight ? 2.4 : 0.75;
+      for (const mesh of this.nightGlowMeshes) {
+        const mat = mesh.material as THREE.MeshStandardMaterial;
+        if (mat && typeof mat.emissiveIntensity === 'number') {
+          mat.emissiveIntensity = intensity;
+        }
+      }
+    }
+
     if (this.dungeonVortex) {
       this.dungeonVortex.rotation.z = elapsed * 1.1;
     }

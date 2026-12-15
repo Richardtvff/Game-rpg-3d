@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TextureBundle } from './ProceduralTextures';
+import { CollisionObstacle } from '../types';
 
 function setShadows(obj: THREE.Object3D, cast = true, receive = true) {
   obj.traverse((child) => {
@@ -74,14 +75,13 @@ function addFramedWindow(
   win.rotation.y = rotY;
 
   const glass = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.9, 0.08), mats.windowGlowMat);
+  glass.userData.nightGlow = true;
   win.add(glass);
 
-  // Mullion crossbars
   const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.94, 0.11), mats.darkTimberMat);
   const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.06, 0.11), mats.darkTimberMat);
   win.add(vBar, hBar);
 
-  // Outer timber frame & sill
   const sill = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.1, 0.22), mats.timberMat);
   sill.position.y = -0.48;
   win.add(sill);
@@ -126,8 +126,6 @@ function addCrateAndBarrelCluster(
 
 /**
  * Rich Multi-Part Architectural Medieval House (bottom-center pivot).
- * Includes stone plinth, corner timber posts, cross-beams, overhanging gable roof,
- * stone steps, recessed framed door with brass handle, shuttered windows, chimney & porch props.
  */
 export function createArchitecturalBuilding(
   textures: TextureBundle,
@@ -149,7 +147,6 @@ export function createArchitecturalBuilding(
   const roofHex = options?.roofHex ?? 0x8a3426;
   const mats = makeHouseMaterials(textures, roofHex, options?.wallHex ?? 0xe9e1cf);
 
-  // 1. Stepped Stone Foundation Plinth
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.44, 0.85, d + 0.44), mats.stoneMat);
   plinth.position.y = 0.425;
   group.add(plinth);
@@ -158,13 +155,11 @@ export function createArchitecturalBuilding(
   sillTrim.position.y = 0.88;
   group.add(sillTrim);
 
-  // 2. Plastered Main Walls
   const wallY = 0.92 + wallH * 0.5;
   const walls = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), mats.plasterMat);
   walls.position.y = wallY;
   group.add(walls);
 
-  // Timber Corner Posts & Horizontal Belt Beams
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, wallH + 0.1, 0.24), mats.darkTimberMat);
@@ -179,7 +174,6 @@ export function createArchitecturalBuilding(
     group.add(midBeam);
   }
 
-  // Diagonal timber braces on front facade
   for (const sx of [-1, 1]) {
     const brace = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.35, 0.1), mats.darkTimberMat);
     brace.position.set(sx * (w * 0.38), 0.92 + wallH - 0.72, d * 0.5 + 0.03);
@@ -187,7 +181,6 @@ export function createArchitecturalBuilding(
     group.add(brace);
   }
 
-  // 3. Overhanging Gable Pitched Roof (2 sloped planes + gable triangles + ridge beam)
   const roofBaseY = 0.92 + wallH;
   const roofPeak = 2.05;
   const halfSpan = w * 0.5 + 0.55;
@@ -206,7 +199,6 @@ export function createArchitecturalBuilding(
   ridgeBeam.position.set(0, roofBaseY + roofPeak + 0.04, 0);
   group.add(ridgeBeam);
 
-  // Front & Back Gable Infill Triangles
   const gableShape = new THREE.Shape();
   gableShape.moveTo(-w * 0.5, 0);
   gableShape.lineTo(w * 0.5, 0);
@@ -221,7 +213,6 @@ export function createArchitecturalBuilding(
     group.add(gable);
   }
 
-  // 4. Stone Chimney with Flue Cap
   const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.76, wallH + 2.5, 0.76), mats.stoneMat);
   chimney.position.set(w * 0.28, (wallH + 2.5) * 0.5 + 0.6, -d * 0.24);
   group.add(chimney);
@@ -230,7 +221,6 @@ export function createArchitecturalBuilding(
   chimneyCap.position.set(w * 0.28, wallH + 3.1, -d * 0.24);
   group.add(chimneyCap);
 
-  // 5. Recessed Front Door + Threshold Steps + Porch Canopy + Lantern
   const frontZ = d * 0.5;
   const step1 = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.34, 0.95), mats.stoneMat);
   step1.position.set(0, 0.17, frontZ + 0.45);
@@ -246,21 +236,19 @@ export function createArchitecturalBuilding(
   doorHandle.position.set(0.36, 1.62, frontZ + 0.18);
   group.add(doorFrame, doorLeaf, doorHandle);
 
-  // Door Porch Overhang
   const awning = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.14, 0.95), mats.roofMat);
   awning.position.set(0, 2.9, frontZ + 0.45);
   awning.rotation.x = 0.22;
   group.add(awning);
 
-  // Entrance Warm Lantern
   const lanternBody = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.22), mats.windowGlowMat);
   lanternBody.position.set(0.84, 2.55, frontZ + 0.28);
+  lanternBody.userData.nightGlow = true;
   const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.16, 4), mats.ironMat);
   lanternCap.rotation.y = Math.PI / 4;
   lanternCap.position.set(0.84, 2.75, frontZ + 0.28);
   group.add(lanternBody, lanternCap);
 
-  // 6. Multi-pane Shuttered Windows
   addFramedWindow(group, mats, -w * 0.31, 2.05, frontZ + 0.05, 0);
   addFramedWindow(group, mats, w * 0.31, 2.05, frontZ + 0.05, 0);
   for (const sx of [-1, 1]) {
@@ -272,7 +260,6 @@ export function createArchitecturalBuilding(
     addFramedWindow(group, mats, w * 0.28, 3.95, frontZ + 0.05, 0);
   }
 
-  // 7. Side Crates, Barrels & Wooden Bench
   if (options?.addProps !== false) {
     addCrateAndBarrelCluster(group, mats, w * 0.42, frontZ + 0.72);
     const benchSeat = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.1, 0.42), mats.timberMat);
@@ -298,8 +285,212 @@ export function createMedievalHouse(
 }
 
 /**
- * Blacksmith Forge Building with open furnace hearth, glowing embers, anvil, quench barrel & weapon rack.
+ * Walk-in Accessible Tavern & Guild Interior (open front doorway at +Z, navigable floor,
+ * interior hearth, bar counter, round tables, bookshelves, and wall-only collision obstacles).
  */
+export function createWalkInInteriorBuilding(
+  textures: TextureBundle,
+  variant: 'tavern' | 'guild',
+): THREE.Group {
+  const group = new THREE.Group();
+  const w = variant === 'tavern' ? 7.8 : 7.4;
+  const d = variant === 'tavern' ? 7.4 : 7.0;
+  const wallH = 3.4;
+  const roofHex = variant === 'tavern' ? 0x991b1b : 0x1d4ed8;
+  const mats = makeHouseMaterials(textures, roofHex, variant === 'tavern' ? 0xede2cb : 0xe4e9f2);
+
+  // Low flush stone/timber interior floor so player walks straight in without jumping
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, d), mats.timberMat);
+  floor.position.y = 0.08;
+  group.add(floor);
+
+  const stoneThreshold = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 0.9), mats.stoneMat);
+  stoneThreshold.position.set(0, 0.06, d * 0.5 + 0.35);
+  group.add(stoneThreshold);
+
+  const wallThick = 0.32;
+  const wallY = 0.16 + wallH * 0.5;
+
+  // Back wall
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, wallThick), mats.plasterMat);
+  backWall.position.set(0, wallY, -d * 0.5 + wallThick * 0.5);
+  group.add(backWall);
+
+  // Side walls
+  for (const sx of [-1, 1]) {
+    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(wallThick, wallH, d), mats.plasterMat);
+    sideWall.position.set(sx * (w * 0.5 - wallThick * 0.5), wallY, 0);
+    group.add(sideWall);
+    addFramedWindow(group, mats, sx * (w * 0.5 + 0.05), 1.9, 0, sx * Math.PI * 0.5);
+  }
+
+  // Front wall split around wide 2.4m central doorway
+  const doorHalfW = 1.25;
+  const wingW = w * 0.5 - doorHalfW;
+  for (const sx of [-1, 1]) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(wingW, wallH, wallThick), mats.plasterMat);
+    wing.position.set(sx * (doorHalfW + wingW * 0.5), wallY, d * 0.5 - wallThick * 0.5);
+    group.add(wing);
+    addFramedWindow(group, mats, sx * (doorHalfW + wingW * 0.5), 1.95, d * 0.5 + 0.06, 0);
+  }
+
+  // Door header lintel (high enough for third-person camera + hero)
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorHalfW * 2 + 0.2, 0.95, wallThick + 0.08), mats.darkTimberMat);
+  lintel.position.set(0, wallH - 0.35, d * 0.5 - wallThick * 0.5);
+  group.add(lintel);
+
+  // Corner Timber Beams
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.36, wallH + 0.12, 0.36), mats.darkTimberMat);
+      post.position.set(sx * (w * 0.5 - 0.1), wallY, sz * (d * 0.5 - 0.1));
+      group.add(post);
+    }
+  }
+
+  // Overhanging Pitched Roof
+  const roofBaseY = 0.16 + wallH;
+  const roofPeak = 2.35;
+  const halfSpan = w * 0.5 + 0.65;
+  const slopeLen = Math.hypot(halfSpan, roofPeak);
+  const slopeAngle = Math.atan2(roofPeak, halfSpan);
+  for (const sx of [-1, 1]) {
+    const slope = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.18, d + 1.0), mats.roofMat);
+    slope.position.set(sx * (halfSpan * 0.5), roofBaseY + roofPeak * 0.5, 0);
+    slope.rotation.z = -sx * slopeAngle;
+    group.add(slope);
+  }
+
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-w * 0.5, 0);
+  gableShape.lineTo(w * 0.5, 0);
+  gableShape.lineTo(0, roofPeak - 0.05);
+  gableShape.closePath();
+  const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 0.2, bevelEnabled: false });
+  gableGeo.translate(0, 0, -0.1);
+  for (const sz of [-1, 1]) {
+    const gable = new THREE.Mesh(gableGeo, mats.plasterMat);
+    gable.position.set(0, roofBaseY, sz * (d * 0.5 - 0.1));
+    group.add(gable);
+  }
+
+  // Interior Warm Fireplace against back wall
+  const hearth = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.2, 0.72), mats.stoneMat);
+  hearth.position.set(0, 1.2, -d * 0.5 + 0.5);
+  const fireMat = new THREE.MeshStandardMaterial({
+    color: 0xfb923c,
+    emissive: 0xf97316,
+    emissiveIntensity: 2.2,
+  });
+  const fireGlow = new THREE.Mesh(new THREE.SphereGeometry(0.36, 8, 8), fireMat);
+  fireGlow.scale.set(1.2, 0.8, 0.7);
+  fireGlow.position.set(0, 0.65, -d * 0.5 + 0.72);
+  fireGlow.userData.nightGlow = true;
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.85, 4.8, 0.85), mats.stoneMat);
+  chimney.position.set(0, 3.8, -d * 0.5 + 0.48);
+  group.add(hearth, fireGlow, chimney);
+
+  // Warm Interior Lantern Light (short range, no performance drag)
+  const warmLamp = new THREE.PointLight(variant === 'tavern' ? 0xf59e0b : 0x60a5fa, 3.5, 11, 1.8);
+  warmLamp.position.set(0, 2.75, 0);
+  group.add(warmLamp);
+
+  if (variant === 'tavern') {
+    // Bar Counter & Kegs on left side
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.05, 3.4), mats.darkTimberMat);
+    bar.position.set(-w * 0.5 + 1.35, 0.68, -0.6);
+    group.add(bar);
+    const keg = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.72, 10), mats.timberMat);
+    keg.rotation.z = Math.PI / 2;
+    keg.position.set(-w * 0.5 + 0.85, 1.45, -1.3);
+    group.add(keg);
+
+    // Two Tavern Tables on right side
+    for (const tz of [-1.2, 1.1]) {
+      const table = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.1, 10), mats.timberMat);
+      table.position.set(w * 0.5 - 1.55, 0.82, tz);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.7, 8), mats.darkTimberMat);
+      leg.position.set(w * 0.5 - 1.55, 0.45, tz);
+      group.add(table, leg);
+    }
+
+    // Hanging Tavern Signboard outside
+    const signArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.1), mats.ironMat);
+    signArm.position.set(1.65, 2.9, d * 0.5 + 0.55);
+    const signBoard = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, 0.88), mats.timberMat);
+    signBoard.position.set(1.65, 2.45, d * 0.5 + 0.78);
+    group.add(signArm, signBoard);
+  } else {
+    // Guild Hall: Map Table in center-back & Twin Bookshelves on side walls
+    const mapTop = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 1.25), mats.timberMat);
+    mapTop.position.set(0, 0.92, -0.4);
+    const scroll = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 0.04, 0.78),
+      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 }),
+    );
+    scroll.position.set(0, 1.01, -0.4);
+    const crystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.22, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 1.5,
+      }),
+    );
+    crystal.position.set(0.6, 1.22, -0.4);
+    group.add(mapTop, scroll, crystal);
+
+    for (const sx of [-1, 1]) {
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.35, 2.2), mats.darkTimberMat);
+      shelf.position.set(sx * (w * 0.5 - 0.65), 1.32, -1.2);
+      group.add(shelf);
+    }
+  }
+
+  setShadows(group, true, true);
+  return group;
+}
+
+/**
+ * Computes perimeter wall collision circles for a walk-in building so the doorway stays passable!
+ */
+export function getWalkInBuildingWallObstacles(
+  worldX: number,
+  worldZ: number,
+  rotY: number,
+  variant: 'tavern' | 'guild',
+): CollisionObstacle[] {
+  const w = variant === 'tavern' ? 7.8 : 7.4;
+  const d = variant === 'tavern' ? 7.4 : 7.0;
+  const cos = Math.cos(rotY);
+  const sin = Math.sin(rotY);
+
+  const localCircles: Array<[number, number, number]> = [
+    // Back wall (3 spheres)
+    [-2.4, -d * 0.48, 1.25],
+    [0, -d * 0.48, 1.3],
+    [2.4, -d * 0.48, 1.25],
+    // Left & right walls (3 spheres each)
+    [-w * 0.48, -2.0, 1.15],
+    [-w * 0.48, 0, 1.15],
+    [-w * 0.48, 2.1, 1.15],
+    [w * 0.48, -2.0, 1.15],
+    [w * 0.48, 0, 1.15],
+    [w * 0.48, 2.1, 1.15],
+    // Front wall wings leaving central doorway (-1.25..+1.25) completely open!
+    [-2.65, d * 0.48, 1.1],
+    [2.65, d * 0.48, 1.1],
+  ];
+
+  return localCircles.map(([lx, lz, radius]) => ({
+    x: worldX + lx * cos + lz * sin,
+    z: worldZ - lx * sin + lz * cos,
+    radius,
+    height: 3.6,
+    kind: 'building',
+  }));
+}
+
 export function createBlacksmithForge(textures: TextureBundle): THREE.Group {
   const group = new THREE.Group();
   const baseBuilding = createArchitecturalBuilding(textures, {
@@ -319,7 +510,6 @@ export function createBlacksmithForge(textures: TextureBundle): THREE.Group {
     roughness: 0.3,
   });
 
-  // Side Forge Awning Extension (+X side)
   const forgeFloor = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.3, 4.4), mats.stoneMat);
   forgeFloor.position.set(4.1, 0.15, 0);
   group.add(forgeFloor);
@@ -335,7 +525,6 @@ export function createBlacksmithForge(textures: TextureBundle): THREE.Group {
   forgeRoof.rotation.z = -0.26;
   group.add(forgeRoof);
 
-  // Stone Furnace Hearth + Glowing Coals
   const furnace = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.8, 1.55), mats.stoneMat);
   furnace.position.set(3.4, 1.05, -1.3);
   const furnaceFlue = new THREE.Mesh(new THREE.BoxGeometry(0.75, 2.3, 0.75), mats.stoneMat);
@@ -345,7 +534,6 @@ export function createBlacksmithForge(textures: TextureBundle): THREE.Group {
   coals.position.set(3.8, 0.95, -1.3);
   group.add(furnace, furnaceFlue, coals);
 
-  // Anvil on Stump
   const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.58, 10), mats.darkTimberMat);
   stump.position.set(4.4, 0.48, 0.35);
   const anvilBase = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.25, 0.3), mats.ironMat);
@@ -354,7 +542,6 @@ export function createBlacksmithForge(textures: TextureBundle): THREE.Group {
   anvilHorn.position.set(4.4, 1.06, 0.35);
   group.add(stump, anvilBase, anvilHorn);
 
-  // Quench Barrel
   const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.4, 0.85, 12), mats.timberMat);
   barrel.position.set(4.65, 0.58, 1.45);
   group.add(barrel);
@@ -363,9 +550,6 @@ export function createBlacksmithForge(textures: TextureBundle): THREE.Group {
   return group;
 }
 
-/**
- * Alchemy & Potion Shop with emerald roof, glowing cauldron, and exterior potion shelf.
- */
 export function createPotionShop(textures: TextureBundle): THREE.Group {
   const group = createArchitecturalBuilding(textures, {
     width: 4.8,
@@ -383,7 +567,6 @@ export function createPotionShop(textures: TextureBundle): THREE.Group {
     roughness: 0.2,
   });
 
-  // Front Alchemy Cauldron
   const cauldron = new THREE.Mesh(new THREE.SphereGeometry(0.48, 12, 10), mats.ironMat);
   cauldron.scale.set(1, 0.85, 1);
   cauldron.position.set(-1.95, 0.44, 3.05);
@@ -391,7 +574,6 @@ export function createPotionShop(textures: TextureBundle): THREE.Group {
   brew.position.set(-1.95, 0.72, 3.05);
   group.add(cauldron, brew);
 
-  // Display Shelf with Glowing Bottles
   const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.25, 0.42), mats.timberMat);
   shelf.position.set(1.7, 0.7, 2.85);
   group.add(shelf);
@@ -415,47 +597,10 @@ export function createPotionShop(textures: TextureBundle): THREE.Group {
   return group;
 }
 
-/**
- * 2-Story Village Tavern with hanging crest sign, outdoor table & barrels.
- */
 export function createTavernBuilding(textures: TextureBundle): THREE.Group {
-  const group = createArchitecturalBuilding(textures, {
-    width: 6.4,
-    depth: 6.2,
-    stories: 2,
-    roofHex: 0x991b1b,
-    wallHex: 0xede2cb,
-    addProps: true,
-  });
-
-  const mats = makeHouseMaterials(textures, 0x991b1b);
-
-  // Hanging Tavern Signboard
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.35), mats.ironMat);
-  arm.position.set(1.3, 3.35, 3.75);
-  const sign = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.75, 0.95), mats.timberMat);
-  sign.position.set(1.3, 2.85, 4.1);
-  const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), mats.brassMat);
-  crest.position.set(1.3, 2.85, 4.1);
-  group.add(arm, sign, crest);
-
-  // Outdoor Wooden Table
-  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.1, 0.95), mats.timberMat);
-  tableTop.position.set(-2.1, 0.76, 3.95);
-  group.add(tableTop);
-  for (const sx of [-0.6, 0.6]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.76, 0.82), mats.darkTimberMat);
-    leg.position.set(-2.1 + sx, 0.38, 3.95);
-    group.add(leg);
-  }
-
-  setShadows(group, true, true);
-  return group;
+  return createWalkInInteriorBuilding(textures, 'tavern');
 }
 
-/**
- * Weapons & Armor Guild Shop with cobalt roof & display rack.
- */
 export function createArmorWeaponShop(textures: TextureBundle, variant: 'weapons' | 'armor'): THREE.Group {
   const roofHex = variant === 'weapons' ? 0x1d4ed8 : 0x6d28d9;
   const group = createArchitecturalBuilding(textures, {
@@ -481,9 +626,6 @@ export function createArmorWeaponShop(textures: TextureBundle, variant: 'weapons
   return group;
 }
 
-/**
- * Village Market Stall with striped cloth canopy, timber posts, and crates/goods.
- */
 export function createMarketStall(
   textures: TextureBundle,
   canopyHex = 0xd97706,
@@ -501,12 +643,10 @@ export function createMarketStall(
     side: THREE.DoubleSide,
   });
 
-  // Counter
   const counter = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.96, 1.1), mats.timberMat);
   counter.position.set(0, 0.48, 0.15);
   group.add(counter);
 
-  // Corner Posts
   for (const sx of [-1.35, 1.35]) {
     for (const sz of [-0.55, 0.65]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 2.45, 6), mats.darkTimberMat);
@@ -515,7 +655,6 @@ export function createMarketStall(
     }
   }
 
-  // Striped Canopy
   for (let i = 0; i < 5; i++) {
     const strip = new THREE.Mesh(
       new THREE.BoxGeometry(0.58, 0.08, 1.55),
@@ -526,7 +665,6 @@ export function createMarketStall(
     group.add(strip);
   }
 
-  // Crates & goods on counter
   const box1 = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.32, 0.48), mats.darkTimberMat);
   box1.position.set(-0.7, 1.12, 0.15);
   const sack = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), mats.plasterMat);
@@ -613,7 +751,124 @@ export function createVillageWell(textures: TextureBundle): THREE.Group {
 }
 
 /**
- * Village Lantern Post with stone plinth and warm glowing amber beacon.
+ * Ornate Stone Village Fountain with tiered basins and sparkling turquoise water.
+ */
+export function createVillageFountain(textures: TextureBundle): {
+  group: THREE.Group;
+  crystal: THREE.Mesh;
+} {
+  const group = new THREE.Group();
+  const mats = makeHouseMaterials(textures, 0x38bdf8);
+
+  const outerRim = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.5, 0.62, 16), mats.stoneMat);
+  outerRim.position.y = 0.31;
+  group.add(outerRim);
+
+  const waterMat = new THREE.MeshPhysicalMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.35,
+    roughness: 0.12,
+    metalness: 0.15,
+    transparent: true,
+    opacity: 0.84,
+  });
+
+  const lowerPool = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.05, 0.1, 16), waterMat);
+  lowerPool.position.y = 0.56;
+  group.add(lowerPool);
+
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 1.85, 10), mats.stoneMat);
+  column.position.y = 1.15;
+  group.add(column);
+
+  const upperBasin = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 0.72, 0.36, 12), mats.stoneMat);
+  upperBasin.position.y = 2.05;
+  group.add(upperBasin);
+
+  const topWater = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 0.08, 12), waterMat);
+  topWater.position.y = 2.21;
+  group.add(topWater);
+
+  const crystal = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.32, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 1.4,
+      roughness: 0.15,
+    }),
+  );
+  crystal.position.y = 2.85;
+  group.add(crystal);
+
+  setShadows(group, true, true);
+  return { group, crystal };
+}
+
+/**
+ * Village Flower Garden Bed with timber/stone border and blossoms.
+ */
+export function createGardenBed(textures: TextureBundle, blossomHex = 0xf472b6): THREE.Group {
+  const group = new THREE.Group();
+  const mats = makeHouseMaterials(textures, blossomHex);
+  const soilMat = new THREE.MeshStandardMaterial({ color: 0x452f1e, roughness: 0.95 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.8 });
+  const petalMat = new THREE.MeshStandardMaterial({ color: blossomHex, roughness: 0.55 });
+
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.36, 1.35), mats.timberMat);
+  frame.position.y = 0.18;
+  const soil = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.34, 1.08), soilMat);
+  soil.position.y = 0.21;
+  group.add(frame, soil);
+
+  for (let i = 0; i < 6; i++) {
+    const fx = -0.88 + (i % 3) * 0.88;
+    const fz = i < 3 ? -0.24 : 0.24;
+    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), leafMat);
+    bush.position.set(fx, 0.44, fz);
+    const bloom = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), petalMat);
+    bloom.position.set(fx, 0.68, fz);
+    group.add(bush, bloom);
+  }
+
+  setShadows(group, true, true);
+  return group;
+}
+
+/**
+ * Directional Wooden Signpost for roads and village crossroads.
+ */
+export function createVillageSignpost(textures: TextureBundle): THREE.Group {
+  const group = new THREE.Group();
+  const mats = makeHouseMaterials(textures, 0x854d0e);
+
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 2.35, 7), mats.darkTimberMat);
+  post.position.y = 1.175;
+  group.add(post);
+
+  const boards: Array<[number, number, number]> = [
+    [2.02, 0.22, 0.12],
+    [1.68, -0.35, -0.1],
+    [1.36, 1.1, 0.08],
+  ];
+  for (const [y, ry, ox] of boards) {
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.24, 0.08), mats.timberMat);
+    plank.position.set(ox, y, 0);
+    plank.rotation.y = ry;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.25, 4), mats.brassMat);
+    tip.rotation.z = -Math.PI / 2;
+    tip.position.set(ox + Math.cos(ry) * 0.56, y, -Math.sin(ry) * 0.56);
+    tip.rotation.y = ry;
+    group.add(plank, tip);
+  }
+
+  setShadows(group, true, true);
+  return group;
+}
+
+/**
+ * Village Lantern Post with stone plinth and night-reactive lantern core.
  */
 export function createVillageLantern(textures: TextureBundle): THREE.Group {
   const group = new THREE.Group();
@@ -638,10 +893,116 @@ export function createVillageLantern(textures: TextureBundle): THREE.Group {
 
   const lantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), glowMat);
   lantern.position.set(0.55, 2.9, 0);
+  lantern.userData.nightGlow = true;
   group.add(lantern);
 
   setShadows(group, true, false);
   return group;
+}
+
+export interface VillageAnimalInstance {
+  kind: 'sheep' | 'dog' | 'bird';
+  homeX: number;
+  homeZ: number;
+  radius: number;
+  speed: number;
+  phase: number;
+  group: THREE.Group;
+  head: THREE.Group;
+  legs: THREE.Group[];
+}
+
+export function createVillageAnimal(kind: 'sheep' | 'dog' | 'bird'): {
+  group: THREE.Group;
+  head: THREE.Group;
+  legs: THREE.Group[];
+} {
+  const group = new THREE.Group();
+  const head = new THREE.Group();
+  const legs: THREE.Group[] = [];
+
+  if (kind === 'sheep') {
+    const woolMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.92 });
+    const faceMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 });
+    const body = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 1), woolMat);
+    body.scale.set(0.95, 0.88, 1.35);
+    body.position.y = 0.56;
+    group.add(body);
+
+    head.position.set(0, 0.72, 0.55);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), faceMat);
+    skull.scale.set(0.9, 0.95, 1.25);
+    head.add(skull);
+    for (const sx of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.08), faceMat);
+      ear.position.set(sx * 0.2, 0.04, -0.02);
+      head.add(ear);
+    }
+    group.add(head);
+
+    for (const sx of [-0.2, 0.2]) {
+      for (const sz of [-0.28, 0.28]) {
+        const leg = new THREE.Group();
+        leg.position.set(sx, 0.4, sz);
+        const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.4, 6), faceMat);
+        shin.position.y = -0.2;
+        leg.add(shin);
+        group.add(leg);
+        legs.push(leg);
+      }
+    }
+  } else if (kind === 'dog') {
+    const furMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.82 });
+    const bellyMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.85 });
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 0.76), furMat);
+    torso.position.y = 0.46;
+    group.add(torso);
+
+    head.position.set(0, 0.68, 0.38);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), furMat);
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.11, 0.2), bellyMat);
+    snout.position.set(0, -0.03, 0.16);
+    head.add(skull, snout);
+    for (const sx of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 4), furMat);
+      ear.position.set(sx * 0.12, 0.18, -0.02);
+      head.add(ear);
+    }
+    group.add(head);
+
+    for (const sx of [-0.14, 0.14]) {
+      for (const sz of [-0.26, 0.26]) {
+        const leg = new THREE.Group();
+        leg.position.set(sx, 0.36, sz);
+        const paw = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.36, 6), furMat);
+        paw.position.y = -0.18;
+        leg.add(paw);
+        group.add(leg);
+        legs.push(leg);
+      }
+    }
+  } else {
+    // Soaring/fluttering songbird
+    const featherMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.65 });
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.36, 6), featherMat);
+    body.rotation.x = Math.PI / 2;
+    group.add(body);
+    head.position.set(0, 0.04, 0.18);
+    group.add(head);
+
+    for (const sx of [-1, 1]) {
+      const wing = new THREE.Group();
+      wing.position.set(sx * 0.06, 0.02, 0);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 0.16), featherMat);
+      blade.position.x = sx * 0.16;
+      wing.add(blade);
+      group.add(wing);
+      legs.push(wing);
+    }
+  }
+
+  setShadows(group, true, true);
+  return { group, head, legs };
 }
 
 /**
@@ -805,4 +1166,235 @@ export function createDungeonGate(textures: TextureBundle): {
 
   setShadows(group, true, true);
   return { group, vortex };
+}
+
+/* ============================================================================
+ * WORLD LANDMARK & POI BUILDERS
+ * ========================================================================== */
+
+export function createPoiCamp(textures: TextureBundle): THREE.Group {
+  const group = new THREE.Group();
+  const mats = makeHouseMaterials(textures, 0xb45309);
+  const canvasMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.86, side: THREE.DoubleSide });
+  const emberMat = new THREE.MeshStandardMaterial({
+    color: 0xfb923c,
+    emissive: 0xea580c,
+    emissiveIntensity: 2.1,
+  });
+
+  // Campfire stone ring + logs + glow
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), mats.stoneMat);
+    stone.position.set(Math.cos(a) * 0.65, 0.14, Math.sin(a) * 0.65);
+    group.add(stone);
+  }
+  const embers = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), emberMat);
+  embers.scale.set(1.1, 0.6, 1.1);
+  embers.position.y = 0.2;
+  group.add(embers);
+
+  // Two A-frame explorer tents
+  for (const [tx, tz, rot] of [[-2.9, -1.8, 0.6], [3.1, -1.5, -0.7]] as Array<[number, number, number]>) {
+    const tent = new THREE.Mesh(new THREE.ConeGeometry(1.75, 2.25, 4), canvasMat);
+    tent.position.set(tx, 1.12, tz);
+    tent.rotation.y = rot;
+    group.add(tent);
+  }
+
+  // Seating Logs
+  for (const lz of [1.85, -1.9]) {
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 1.9, 8), mats.darkTimberMat);
+    log.rotation.z = Math.PI / 2;
+    log.position.set(0, 0.2, lz);
+    group.add(log);
+  }
+
+  setShadows(group, true, true);
+  return group;
+}
+
+export function createPoiWaterfall(textures: TextureBundle): THREE.Group {
+  const group = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({
+    color: 0x525866,
+    map: textures.stoneAlbedo,
+    roughness: 0.88,
+  });
+  const waterMat = new THREE.MeshPhysicalMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.45,
+    roughness: 0.1,
+    transparent: true,
+    opacity: 0.82,
+    side: THREE.DoubleSide,
+  });
+  const foamMat = new THREE.MeshStandardMaterial({
+    color: 0xe0f2fe,
+    emissive: 0xbae6fd,
+    emissiveIntensity: 0.65,
+    roughness: 0.35,
+  });
+
+  // Flanking cliff boulders
+  for (const sx of [-3.4, 3.4]) {
+    const cliff = new THREE.Mesh(new THREE.DodecahedronGeometry(2.6, 0), stoneMat);
+    cliff.scale.set(1.15, 2.0, 1.25);
+    cliff.position.set(sx, 2.2, -1.8);
+    group.add(cliff);
+  }
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(5.6, 5.2, 2.6), stoneMat);
+  backWall.position.set(0, 2.4, -2.5);
+  group.add(backWall);
+
+  // Cascading Vertical Water Sheet
+  const cascade = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 5.2, 1, 4), waterMat);
+  cascade.position.set(0, 2.4, -0.95);
+  cascade.rotation.x = 0.14;
+  group.add(cascade);
+
+  // Splash Foam Ring
+  const foam = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.32, 6, 16), foamMat);
+  foam.rotation.x = Math.PI / 2;
+  foam.position.set(0, 0.18, 0.2);
+  group.add(foam);
+
+  setShadows(group, true, true);
+  return group;
+}
+
+export function createPoiRuinedFortress(
+  textures: TextureBundle,
+  stoneHex = 0x5b6472,
+  accentHex = 0x38bdf8,
+): THREE.Group {
+  const group = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({
+    color: stoneHex,
+    map: textures.stoneAlbedo,
+    roughness: 0.9,
+  });
+  const runeMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    emissive: accentHex,
+    emissiveIntensity: 1.5,
+  });
+
+  for (const [px, pz, h] of [[-3.5, -3.5, 5.2], [3.5, -3.5, 4.4], [-3.5, 3.5, 3.2], [3.5, 3.5, 4.8]] as Array<[number, number, number]>) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(1.2, h, 1.2), stoneMat);
+    col.position.set(px, h * 0.5, pz);
+    group.add(col);
+  }
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(8.2, 1.0, 1.3), stoneMat);
+  lintel.position.set(0, 4.8, -3.5);
+  group.add(lintel);
+
+  const dais = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.0, 0.45, 10), stoneMat);
+  dais.position.y = 0.225;
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), runeMat);
+  gem.position.set(0, 1.4, -2.1);
+  group.add(dais, gem);
+
+  setShadows(group, true, true);
+  return group;
+}
+
+export function createPoiDesertOasis(textures: TextureBundle): THREE.Group {
+  const group = new THREE.Group();
+  const sandStoneMat = new THREE.MeshStandardMaterial({
+    color: 0xd4a359,
+    map: textures.stoneAlbedo,
+    roughness: 0.85,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.8,
+    metalness: 0.75,
+  });
+
+  const obelisk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.95, 6.2, 4), sandStoneMat);
+  obelisk.position.set(6.2, 3.1, -3.5);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.15, 4), goldMat);
+  tip.position.set(6.2, 6.65, -3.5);
+  group.add(obelisk, tip);
+
+  const shrineRing = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.5, 0.35, 8), sandStoneMat);
+  shrineRing.position.set(-5.8, 0.175, 2.5);
+  group.add(shrineRing);
+
+  setShadows(group, true, true);
+  return group;
+}
+
+export function createPoiMonument(
+  textures: TextureBundle,
+  kind: 'celestial' | 'demonic' | 'astral' | 'crater' | 'tower',
+  stoneHex = 0x64748b,
+  accentHex = 0x38bdf8,
+): THREE.Group {
+  const group = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({
+    color: stoneHex,
+    map: textures.stoneAlbedo,
+    roughness: 0.78,
+  });
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    emissive: accentHex,
+    emissiveIntensity: 1.75,
+    roughness: 0.2,
+  });
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.8, 0.55, 12), stoneMat);
+  base.position.y = 0.275;
+  group.add(base);
+
+  if (kind === 'celestial') {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 4.8, 10), stoneMat);
+      col.position.set(Math.cos(a) * 3.1, 2.6, Math.sin(a) * 3.1);
+      group.add(col);
+    }
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.2, 10, 28), glowMat);
+    halo.rotation.x = Math.PI / 2;
+    halo.position.y = 5.2;
+    const sunOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), glowMat);
+    sunOrb.position.y = 3.6;
+    group.add(halo, sunOrb);
+  } else if (kind === 'astral') {
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(1.35, 0), glowMat);
+    core.position.y = 3.8;
+    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.14, 8, 28), glowMat);
+    ring1.position.y = 3.8;
+    ring1.rotation.x = 0.7;
+    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(2.9, 0.1, 8, 28), glowMat);
+    ring2.position.y = 3.8;
+    ring2.rotation.y = 0.8;
+    group.add(core, ring1, ring2);
+  } else if (kind === 'demonic' || kind === 'crater') {
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.65, 5.4, 5), stoneMat);
+      spike.position.set(Math.cos(a) * 3.2, 2.5, Math.sin(a) * 3.2);
+      spike.rotation.z = -Math.cos(a) * 0.25;
+      spike.rotation.x = Math.sin(a) * 0.25;
+      group.add(spike);
+    }
+    const pool = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 0.18, 14), glowMat);
+    pool.position.y = 0.56;
+    group.add(pool);
+  } else {
+    // Tower spire (Swamp / Snow Bastion)
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 6.8, 8), stoneMat);
+    body.position.y = 3.6;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.3, 2.8, 8), glowMat);
+    roof.position.y = 8.4;
+    group.add(body, roof);
+  }
+
+  setShadows(group, true, true);
+  return group;
 }

@@ -11,7 +11,7 @@ import { getZoneAt, groundHeightAt, WorldTerrain } from './core/WorldTerrain';
 import { EnemyManager } from './entities/EnemyManager';
 import { ParticleSystem } from './entities/ParticleSystem';
 import { PlayerController } from './entities/PlayerController';
-import { getItemById } from './rpg/ItemCatalog';
+import { getItemById, rollChestLoot } from './rpg/ItemCatalog';
 import { getMerchantStockKey, MERCHANTS_CATALOG } from './rpg/MerchantsCatalog';
 import { getImplementedMonsterSpecies } from './rpg/MonsterCatalog';
 import {
@@ -53,6 +53,7 @@ import {
   RpgAttributes,
   WorldZoneId,
 } from './types';
+import { BIOME_DEFINITIONS } from './world/BiomeSystem';
 import { getBiomeAt } from './world/WorldNoise';
 
 function detectSoftwareWebGL(): boolean {
@@ -128,6 +129,8 @@ export class GameEngine {
 
   private hudEmitTimer = 0;
   private posSaveTimer = 0;
+  private worldHour = 10.5;
+  private ambientParticleTimer = 0;
   private frameAccumulator = 0;
   private fpsFrames = 0;
   private fpsTimer = 0;
@@ -205,7 +208,11 @@ export class GameEngine {
     this.player.applyAttributes(this.attributes, true);
     this.scene.add(this.player.root);
 
-    this.enemyManager = new EnemyManager(this.textures, this.glbSystem);
+    this.enemyManager = new EnemyManager(
+      this.textures,
+      this.glbSystem,
+      this.rpgProfile.defeatedBosses ?? {},
+    );
     this.scene.add(this.enemyManager.group);
 
     this.syncNpcMarkers();
@@ -372,6 +379,13 @@ export class GameEngine {
 
     this.terrain.chunkManager.setSettings(next.renderDistance, next.foliageDensity);
     this.lighting.setShadowQuality(next.shadowQuality, this.isSoftwareGl);
+    this.enemyManager.setMaxEnemies(
+      next.performancePreset === 'low'
+        ? 10
+        : next.performancePreset === 'medium'
+          ? 14
+          : 18,
+    );
 
     if (!this.isSoftwareGl) {
       this.applyPixelRatioForSettings();
@@ -381,6 +395,27 @@ export class GameEngine {
       );
     }
     this.persistAll();
+  }
+
+  private getWorldTimeMeta(): { isNight: boolean; label: string } {
+    const h = ((this.worldHour % 24) + 24) % 24;
+    const isNight = h < 6 || h >= 19.5;
+    const hh = Math.floor(h);
+    const mm = Math.floor((h - hh) * 60);
+    const period =
+      h >= 5 && h < 7.5
+        ? 'Amanhecer'
+        : h >= 7.5 && h < 12
+          ? 'Manhã'
+          : h >= 12 && h < 17.5
+            ? 'Tarde'
+            : h >= 17.5 && h < 20
+              ? 'Entardecer'
+              : 'Noite';
+    return {
+      isNight,
+      label: `${period} · ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
+    };
   }
 
   public startNewGame(useSavedPosition = true) {
@@ -402,6 +437,7 @@ export class GameEngine {
       this.elapsed,
       this.player.root.position.x,
       this.player.root.position.z,
+      this.getWorldTimeMeta().isNight,
     );
 
     for (const s of this.terrain.shrines) {
@@ -959,38 +995,96 @@ export class GameEngine {
           nearbyGather.summary.z,
         ),
       );
-      this.particles.spawnBurst(
-        new THREE.Vector3(
-          nearbyGather.summary.x,
-          this.player.root.position.y + 0.85,
-          nearbyGather.summary.z,
-        ),
-        nearbyGather.summary.nodeType.startsWith('crystal') ? 0x38bdf8 : 0x34d399,
-        12,
-        5.0,
+
+      const nodePos = new THREE.Vector3(
+        nearbyGather.summary.x,
+        this.player.root.position.y + 0.85,
+        nearbyGather.summary.z,
       );
 
-      const harvestedItemId = nearbyGather.summary.itemId;
-      const nextInv = addItemToInventory(this.rpgProfile.inventory, harvestedItemId, 1);
-      const qEv = applyQuestEvent(
-        this.rpgProfile.quests,
-        'gather_item',
-        harvestedItemId,
-        1,
-      );
+      if (nearbyGather.summary.isChest) {
+        const chestType = nearbyGather.summary.nodeType as
+          | 'chest_wood'
+          | 'chest_rare'
+          | 'chest_mythic'
+          | 'hidden_relic';
+        const loot = rollChestLoot(chestType);
+        const fxColor =
+          chestType === 'chest_mythic'
+            ? 0xc084fc
+            : chestType === 'hidden_relic'
+              ? 0x38bdf8
+              : 0xfbbf24;
+        this.particles.spawnShockwave(nodePos, fxColor, 5.2);
+        this.particles.spawnBurst(nodePos, fxColor, 18, 6.2);
 
-      this.rpgProfile = {
-        ...this.rpgProfile,
-        inventory: nextInv,
-        quests: qEv.nextQuests,
-        harvestedNodes: { ...this.terrain.chunkManager.harvestedNodes },
-      };
+        let nextInv = this.rpgProfile.inventory;
+        let nextQuests = this.rpgProfile.quests;
+        const readyTitles: string[] = [];
+        const itemNames: string[] = [];
 
-      const itemDef = getItemById(harvestedItemId);
-      this.emitToast(`Coletado: +1 ${itemDef?.name ?? nearbyGather.summary.label}`, 'loot');
-      for (const title of qEv.newlyReadyTitles) {
-        this.emitToast(`Missão pronta: ${title}`, 'quest');
+        for (const id of loot.itemIds) {
+          nextInv = addItemToInventory(nextInv, id, 1);
+          const qEv = applyQuestEvent(nextQuests, 'gather_item', id, 1);
+          nextQuests = qEv.nextQuests;
+          readyTitles.push(...qEv.newlyReadyTitles);
+          const def = getItemById(id);
+          if (def) itemNames.push(def.name);
+        }
+
+        this.rpgProfile = {
+          ...this.rpgProfile,
+          coins: this.rpgProfile.coins + loot.coins,
+          inventory: nextInv,
+          quests: nextQuests,
+          harvestedNodes: { ...this.terrain.chunkManager.harvestedNodes },
+        };
+        this.grantPlayerXp(loot.xp);
+        this.emitToast(
+          `${nearbyGather.summary.label}: +${loot.coins} Moedas · +${loot.xp} XP`,
+          'coin',
+        );
+        if (itemNames.length > 0) {
+          this.emitToast(`Espólio: ${itemNames.join(', ')}`, 'loot');
+        }
+        for (const title of readyTitles) {
+          this.emitToast(`Missão pronta: ${title}`, 'quest');
+        }
+      } else {
+        const fxColor =
+          nearbyGather.summary.nodeType === 'crystal_astral' ||
+          nearbyGather.summary.nodeType === 'herb_lunar'
+            ? 0xc084fc
+            : nearbyGather.summary.nodeType === 'ore_mithril'
+              ? 0x60a5fa
+              : nearbyGather.summary.nodeType.startsWith('crystal')
+                ? 0x38bdf8
+                : 0x34d399;
+        this.particles.spawnBurst(nodePos, fxColor, 12, 5.0);
+
+        const harvestedItemId = nearbyGather.summary.itemId;
+        const nextInv = addItemToInventory(this.rpgProfile.inventory, harvestedItemId, 1);
+        const qEv = applyQuestEvent(
+          this.rpgProfile.quests,
+          'gather_item',
+          harvestedItemId,
+          1,
+        );
+
+        this.rpgProfile = {
+          ...this.rpgProfile,
+          inventory: nextInv,
+          quests: qEv.nextQuests,
+          harvestedNodes: { ...this.terrain.chunkManager.harvestedNodes },
+        };
+
+        const itemDef = getItemById(harvestedItemId);
+        this.emitToast(`Coletado: +1 ${itemDef?.name ?? nearbyGather.summary.label}`, 'loot');
+        for (const title of qEv.newlyReadyTitles) {
+          this.emitToast(`Missão pronta: ${title}`, 'quest');
+        }
       }
+
       this.syncNpcMarkers();
       this.emitRpgUpdate();
       this.persistAll();
@@ -1207,8 +1301,8 @@ export class GameEngine {
     this.particles.update(dt);
 
     if (this.phase === 'menu') {
-      this.terrain.update(this.elapsed, 0, 0);
-      this.lighting.applyBiomeAtmosphere('pradaria', dt);
+      this.terrain.update(this.elapsed, 0, 0, false);
+      this.lighting.applyBiomeAtmosphere('pradaria', dt, 11.5);
 
       if (this.lobbySpinTimer > 0) {
         this.lobbySpinTimer -= dt;
@@ -1237,9 +1331,37 @@ export class GameEngine {
       return;
     }
 
+    // Smooth day/night cycle (~7.2 min per full 24h cycle)
+    this.worldHour = (this.worldHour + dt * 0.055) % 24;
+    const { isNight } = this.getWorldTimeMeta();
+
     const pPos = this.player.root.position;
-    this.terrain.update(this.elapsed, pPos.x, pPos.z);
-    this.lighting.applyBiomeAtmosphere(getBiomeAt(pPos.x, pPos.z), dt);
+    this.terrain.update(this.elapsed, pPos.x, pPos.z, isNight);
+    const currentBiome = getBiomeAt(pPos.x, pPos.z);
+    this.lighting.applyBiomeAtmosphere(currentBiome, dt, this.worldHour);
+
+    // Subtle biome atmospheric particles (pollen, snow, magma embers, astral motes)
+    const ambientInterval =
+      this.settings.performancePreset === 'low'
+        ? 0.72
+        : this.settings.performancePreset === 'medium'
+          ? 0.48
+          : 0.34;
+    this.ambientParticleTimer += dt;
+    if (this.ambientParticleTimer >= ambientInterval) {
+      this.ambientParticleTimer = 0;
+      const biomeDef = BIOME_DEFINITIONS[currentBiome];
+      this.particles.spawnBurst(
+        new THREE.Vector3(
+          pPos.x + (Math.random() - 0.5) * 16,
+          pPos.y + 1.5 + Math.random() * 2.5,
+          pPos.z + (Math.random() - 0.5) * 16,
+        ),
+        biomeDef.eventParticleHex,
+        2,
+        1.2,
+      );
+    }
 
     const inputState = this.input.consumeState();
     this.thirdPersonCam.addInput(
@@ -1350,7 +1472,13 @@ export class GameEngine {
               coins: this.rpgProfile.coins + killData.coinReward,
               inventory: nextInv,
               quests: nextQuests.nextQuests,
+              defeatedBosses: { ...this.enemyManager.bossCooldowns },
             };
+
+            if (killData.isBoss) {
+              this.particles.spawnShockwave(this.player.root.position, 0xfbbf24, 9.0);
+              this.emitToast('Chefe de Região Derrotado!', 'level');
+            }
 
             this.grantPlayerXp(killData.xpReward);
             this.emitToast(
@@ -1394,6 +1522,7 @@ export class GameEngine {
       (kind) => {
         if (kind === 'aether') this.addScore(60);
       },
+      isNight,
     );
 
     // Dynamic ambient monster replenishment
@@ -1404,7 +1533,7 @@ export class GameEngine {
         this.waveDelayTimer -= dt;
         if (this.waveDelayTimer <= 0) {
           this.wave += 1;
-          this.enemyManager.spawnWave(this.wave, this.player.root.position, this.sound);
+          this.enemyManager.spawnWave(this.wave, this.player.root.position, this.sound, isNight);
         }
       }
     }
@@ -1447,6 +1576,7 @@ export class GameEngine {
 
     const currentZone =
       this.phase === 'menu' ? getZoneAt(0, 0) : getZoneAt(px, pz);
+    const timeMeta = this.getWorldTimeMeta();
 
     const hpPotionsCount =
       countItemQuantity(this.rpgProfile.inventory, 'potion_hp_small') +
@@ -1521,6 +1651,12 @@ export class GameEngine {
       nearbyNpc,
       nearbyGatherNode,
       currentZone,
+      activeEventLabel:
+        this.phase === 'menu'
+          ? null
+          : BIOME_DEFINITIONS[currentZone.biome]?.eventLabel ?? null,
+      worldTimeLabel: timeMeta.label,
+      isNight: this.phase === 'menu' ? false : timeMeta.isNight,
       playerPos: { x: px, z: pz },
       chunkCoord: this.terrain.getChunkCoord(px, pz),
       discoveredZonesCount: this.rpgProfile.discoveredZones.length,
