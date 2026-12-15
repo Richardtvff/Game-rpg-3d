@@ -1,17 +1,48 @@
 import React, { useRef, useState } from 'react';
-import { Flame, Shield, Sparkles, Sword, ArrowUp } from 'lucide-react';
+import {
+  ArrowUp,
+  Flame,
+  FlaskConical,
+  MessageCircle,
+  Pickaxe,
+  Shield,
+  Sparkles,
+  Sword,
+} from 'lucide-react';
 import { InputManager } from '../game/core/InputManager';
+import {
+  ActiveSkillHudInfo,
+  ActiveSkillId,
+  GatherNodeSummary,
+  NpcSummary,
+} from '../game/types';
 
 interface MobileControlsProps {
   input: InputManager | null;
-  skillCooldown: number;
+  buttonScale: number;
+  activeSkills: ActiveSkillHudInfo[];
   nearShrinePrompt: boolean;
+  nearbyNpc: NpcSummary | null;
+  nearbyGatherNode: GatherNodeSummary | null;
+  hpPotionsCount: number;
+  manaPotionsCount: number;
+  onUseHpPotion: () => void;
+  onUseManaPotion: () => void;
+  onInteractWorld: () => void;
 }
 
 export const MobileControls: React.FC<MobileControlsProps> = ({
   input,
-  skillCooldown,
+  buttonScale,
+  activeSkills,
   nearShrinePrompt,
+  nearbyNpc,
+  nearbyGatherNode,
+  hpPotionsCount,
+  manaPotionsCount,
+  onUseHpPotion,
+  onUseManaPotion,
+  onInteractWorld,
 }) => {
   const joyBaseRef = useRef<HTMLDivElement>(null);
   const joyPointerId = useRef<number | null>(null);
@@ -22,6 +53,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const [joyActive, setJoyActive] = useState(false);
 
   const maxRadius = 42;
+  const clampedScale = Math.max(0.8, Math.min(1.3, buttonScale || 1.0));
 
   const updateJoystick = (clientX: number, clientY: number) => {
     const el = joyBaseRef.current;
@@ -40,7 +72,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     }
 
     setKnobOffset({ x: dx, y: dy });
-    // Screen Y down is negative moveY (backward), up is positive (forward)
     input.setVirtualMove(dx / maxRadius, -dy / maxRadius);
   };
 
@@ -68,7 +99,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     input?.setVirtualMove(0, 0);
   };
 
-  // Right-side invisible camera drag zone (between center and action buttons)
   const handleLookDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (lookPointerId.current !== null) return;
     lookPointerId.current = e.pointerId;
@@ -89,11 +119,14 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     lookPointerId.current = null;
   };
 
-  const skillReady = skillCooldown <= 0;
+  const unlockedSkills = activeSkills.filter((s) => s.unlocked);
+  const primarySkill =
+    unlockedSkills[0] ?? activeSkills[0] ?? { id: 'rune_shockwave' as ActiveSkillId, cooldown: 0, name: 'Runa', unlocked: true };
+  const extraSkills = unlockedSkills.slice(1);
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex items-end justify-between p-4 sm:p-6">
-      {/* Right-half camera touch drag surface behind action buttons */}
+    <div className="pointer-events-none fixed inset-0 z-20 flex items-end justify-between safe-area-hud sm:p-6">
+      {/* Right-half camera touch drag surface */}
       <div
         className="pointer-events-auto fixed top-16 right-0 bottom-0 left-[42%] touch-none-zone"
         onPointerDown={handleLookDown}
@@ -103,59 +136,154 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         aria-label="Área de rotação da câmera"
       />
 
-      {/* Left Thumb Virtual Analog Stick */}
+      {/* Left Side: Quick Potions + Virtual Joystick */}
       <div
-        ref={joyBaseRef}
-        onPointerDown={handleJoyPointerDown}
-        onPointerMove={handleJoyPointerMove}
-        onPointerUp={handleJoyPointerEnd}
-        onPointerCancel={handleJoyPointerEnd}
-        className={`pointer-events-auto relative z-10 flex h-28 w-28 sm:h-32 sm:w-32 items-center justify-center rounded-full border touch-none-zone transition-colors ${
-          joyActive
-            ? 'border-sky-400/70 bg-slate-900/65'
-            : 'border-white/20 bg-slate-900/45'
-        }`}
-        aria-label="Direcional analógico virtual"
+        className="pointer-events-none relative z-10 flex flex-col items-start gap-3"
+        style={{
+          transform: `scale(${clampedScale})`,
+          transformOrigin: 'bottom left',
+        }}
       >
-        <div className="h-14 w-14 rounded-full border border-white/10 bg-white/5" />
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={hpPotionsCount <= 0}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              onUseHpPotion();
+            }}
+            className="pointer-events-auto flex h-10 items-center gap-1 rounded-full border border-emerald-400/60 bg-slate-900/80 px-3 text-xs font-bold text-emerald-300 active:scale-95 disabled:opacity-40 touch-none-zone"
+          >
+            <FlaskConical className="h-3.5 w-3.5" />
+            <span className="font-mono-num">HP x{hpPotionsCount}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={manaPotionsCount <= 0}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              onUseManaPotion();
+            }}
+            className="pointer-events-auto flex h-10 items-center gap-1 rounded-full border border-sky-400/60 bg-slate-900/80 px-3 text-xs font-bold text-sky-300 active:scale-95 disabled:opacity-40 touch-none-zone"
+          >
+            <FlaskConical className="h-3.5 w-3.5" />
+            <span className="font-mono-num">MP x{manaPotionsCount}</span>
+          </button>
+        </div>
+
         <div
-          style={{
-            transform: `translate3d(${knobOffset.x}px, ${knobOffset.y}px, 0)`,
-          }}
-          className={`absolute h-12 w-12 rounded-full border shadow-lg transition-transform duration-75 ${
+          ref={joyBaseRef}
+          onPointerDown={handleJoyPointerDown}
+          onPointerMove={handleJoyPointerMove}
+          onPointerUp={handleJoyPointerEnd}
+          onPointerCancel={handleJoyPointerEnd}
+          className={`pointer-events-auto relative flex h-28 w-28 sm:h-32 sm:w-32 items-center justify-center rounded-full border touch-none-zone transition-colors ${
             joyActive
-              ? 'border-sky-300 bg-sky-500/80'
-              : 'border-white/30 bg-slate-200/40'
+              ? 'border-sky-400/70 bg-slate-900/65'
+              : 'border-white/20 bg-slate-900/45'
           }`}
-        />
+          aria-label="Direcional analógico virtual"
+        >
+          <div className="h-14 w-14 rounded-full border border-white/10 bg-white/5" />
+          <div
+            style={{
+              transform: `translate3d(${knobOffset.x}px, ${knobOffset.y}px, 0)`,
+            }}
+            className={`absolute h-12 w-12 rounded-full border shadow-lg transition-transform duration-75 ${
+              joyActive
+                ? 'border-sky-300 bg-sky-500/80'
+                : 'border-white/30 bg-slate-200/40'
+            }`}
+          />
+        </div>
       </div>
 
       {/* Right Thumb Action Buttons */}
-      <div className="pointer-events-none relative z-10 flex flex-col items-end gap-3">
-        {nearShrinePrompt && (
+      <div
+        className="pointer-events-none relative z-10 flex flex-col items-end gap-2.5"
+        style={{
+          transform: `scale(${clampedScale})`,
+          transformOrigin: 'bottom right',
+        }}
+      >
+        {nearbyNpc && (
           <button
             type="button"
             onPointerDown={(e) => {
               e.stopPropagation();
-              input?.triggerInteract();
+              onInteractWorld();
             }}
-            className="pointer-events-auto flex h-12 items-center gap-2 rounded-xl border border-amber-400/70 bg-amber-500/90 px-4 text-sm font-semibold text-slate-950 shadow-lg active:scale-95 touch-none-zone"
+            className="pointer-events-auto flex h-11 items-center gap-2 rounded-xl border border-sky-400/80 bg-sky-500/95 px-3.5 text-xs sm:text-sm font-bold text-slate-950 shadow-lg active:scale-95 touch-none-zone"
+          >
+            <MessageCircle className="h-4 w-4" />
+            <span>Falar: {nearbyNpc.name}</span>
+          </button>
+        )}
+
+        {!nearbyNpc && nearbyGatherNode && (
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              onInteractWorld();
+            }}
+            className="pointer-events-auto flex h-11 items-center gap-2 rounded-xl border border-emerald-400/80 bg-emerald-500/95 px-3.5 text-xs sm:text-sm font-bold text-slate-950 shadow-lg active:scale-95 touch-none-zone"
+          >
+            <Pickaxe className="h-4 w-4" />
+            <span>Coletar: {nearbyGatherNode.label}</span>
+          </button>
+        )}
+
+        {!nearbyNpc && !nearbyGatherNode && nearShrinePrompt && (
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              onInteractWorld();
+            }}
+            className="pointer-events-auto flex h-11 items-center gap-2 rounded-xl border border-amber-400/70 bg-amber-500/90 px-3.5 text-xs sm:text-sm font-semibold text-slate-950 shadow-lg active:scale-95 touch-none-zone"
           >
             <Flame className="h-4 w-4" />
             <span>Purificar Santuário</span>
           </button>
         )}
 
+        {/* Secondary Unlocked Skills Strip */}
+        {extraSkills.length > 0 && (
+          <div className="flex items-center gap-1.5">
+            {extraSkills.map((sk) => {
+              const ready = sk.cooldown <= 0;
+              return (
+                <button
+                  key={sk.id}
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    input?.triggerSkillSlot(sk.id);
+                  }}
+                  className={`pointer-events-auto flex h-10 px-2.5 items-center justify-center rounded-full border text-[10px] font-bold shadow active:scale-95 touch-none-zone ${
+                    ready
+                      ? 'border-sky-400/70 bg-slate-900/85 text-sky-300'
+                      : 'border-white/15 bg-slate-900/70 text-slate-500'
+                  }`}
+                >
+                  {ready ? sk.name.split(' ')[0] : `${sk.cooldown.toFixed(0)}s`}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-          {/* Rune Skill */}
           <button
             type="button"
             onPointerDown={(e) => {
               e.stopPropagation();
-              input?.triggerSkill();
+              input?.triggerSkillSlot(primarySkill.id);
             }}
             className={`pointer-events-auto flex h-13 w-13 sm:h-14 sm:w-14 flex-col items-center justify-center rounded-full border text-xs font-semibold shadow-md active:scale-95 touch-none-zone ${
-              skillReady
+              primarySkill.cooldown <= 0
                 ? 'border-sky-400/70 bg-sky-500/80 text-white'
                 : 'border-white/15 bg-slate-900/75 text-slate-400'
             }`}
@@ -163,11 +291,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           >
             <Sparkles className="h-5 w-5" />
             <span className="font-mono-num text-[10px] leading-none mt-0.5">
-              {skillReady ? 'Runa' : `${skillCooldown.toFixed(0)}s`}
+              {primarySkill.cooldown <= 0
+                ? 'Runa'
+                : `${primarySkill.cooldown.toFixed(0)}s`}
             </span>
           </button>
 
-          {/* Jump */}
           <button
             type="button"
             onPointerDown={(e) => {
@@ -181,7 +310,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             <span className="text-[10px] leading-none mt-0.5">Pular</span>
           </button>
 
-          {/* Dodge */}
           <button
             type="button"
             onPointerDown={(e) => {
@@ -195,7 +323,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             <span className="text-[10px] leading-none mt-0.5">Esquiva</span>
           </button>
 
-          {/* Primary Attack */}
           <button
             type="button"
             onPointerDown={(e) => {

@@ -1,4 +1,4 @@
-import { InputState } from '../types';
+import { ActiveSkillId, InputState } from '../types';
 
 export class InputManager {
   private keys = new Set<string>();
@@ -12,6 +12,7 @@ export class InputManager {
   private attackQueued = false;
   private dodgeQueued = false;
   private skillQueued = false;
+  private skillSlotQueued: ActiveSkillId | null = null;
   private interactQueued = false;
 
   // Virtual joystick state (from mobile touch HUD)
@@ -33,6 +34,7 @@ export class InputManager {
 
   public isPointerLocked = false;
   public sensitivity = 1.0;
+  public invertY = false;
 
   private onPauseCallback: (() => void) | null = null;
   private onPointerLockChangeCallback: ((locked: boolean) => void) | null = null;
@@ -143,8 +145,18 @@ export class InputManager {
       if (e.code === 'KeyQ' || e.code === 'ControlLeft') {
         this.dodgeQueued = true;
       }
-      if (e.code === 'KeyR') {
+      if (e.code === 'Digit3') {
         this.skillQueued = true;
+        this.skillSlotQueued = 'rune_shockwave';
+      }
+      if (e.code === 'Digit4') {
+        this.skillSlotQueued = 'meteor_slash';
+      }
+      if (e.code === 'KeyR') {
+        this.skillSlotQueued = 'solar_aegis';
+      }
+      if (e.code === 'KeyT') {
+        this.skillSlotQueued = 'arcane_blink';
       }
       if (e.code === 'KeyE') {
         this.interactQueued = true;
@@ -182,17 +194,18 @@ export class InputManager {
     if (!this.isPlayingCheck?.()) return;
 
     const sens = 0.0028 * this.sensitivity;
+    const ySign = this.invertY ? -1 : 1;
 
     if (this.isPointerLocked) {
       this.lookDeltaX += e.movementX * sens;
-      this.lookDeltaY += e.movementY * sens;
+      this.lookDeltaY += e.movementY * sens * ySign;
       return;
     }
 
     if (this.isDraggingMouse) {
       this.dragDistance += Math.hypot(e.movementX, e.movementY);
       this.lookDeltaX += e.movementX * sens * 1.25;
-      this.lookDeltaY += e.movementY * sens * 1.25;
+      this.lookDeltaY += e.movementY * sens * 1.25 * ySign;
     }
   }
 
@@ -202,7 +215,6 @@ export class InputManager {
 
     if (!this.isPlayingCheck?.()) return;
 
-    // Quick click on canvas without dragging triggers Attack (and attempts pointer lock on desktop)
     const elapsed = performance.now() - this.pointerDownTime;
     if (e.button === 0 && this.dragDistance < 8 && elapsed < 260) {
       this.attackQueued = true;
@@ -235,6 +247,7 @@ export class InputManager {
     if (!this.isPlayingCheck?.()) return;
     if (this.activeCameraTouchId === null) return;
 
+    const ySign = this.invertY ? -1 : 1;
     for (let i = 0; i < e.changedTouches.length; i++) {
       const t = e.changedTouches[i];
       if (t.identifier === this.activeCameraTouchId) {
@@ -245,7 +258,7 @@ export class InputManager {
         this.lastTouchY = t.clientY;
         const touchSens = 0.0052 * this.sensitivity;
         this.lookDeltaX += dx * touchSens;
-        this.lookDeltaY += dy * touchSens;
+        this.lookDeltaY += dy * touchSens * ySign;
       }
     }
   }
@@ -279,6 +292,11 @@ export class InputManager {
 
   public triggerSkill() {
     this.skillQueued = true;
+    this.skillSlotQueued = 'rune_shockwave';
+  }
+
+  public triggerSkillSlot(skillId: ActiveSkillId) {
+    this.skillSlotQueued = skillId;
   }
 
   public triggerInteract() {
@@ -287,8 +305,9 @@ export class InputManager {
 
   public addTouchLook(dx: number, dy: number) {
     const touchSens = 0.0052 * this.sensitivity;
+    const ySign = this.invertY ? -1 : 1;
     this.lookDeltaX += dx * touchSens;
-    this.lookDeltaY += dy * touchSens;
+    this.lookDeltaY += dy * touchSens * ySign;
   }
 
   public consumeState(): InputState {
@@ -321,6 +340,7 @@ export class InputManager {
       attackPressed: this.attackQueued,
       dodgePressed: this.dodgeQueued,
       skillPressed: this.skillQueued,
+      skillSlotPressed: this.skillSlotQueued,
       interactPressed: this.interactQueued,
     };
 
@@ -332,6 +352,7 @@ export class InputManager {
     this.attackQueued = false;
     this.dodgeQueued = false;
     this.skillQueued = false;
+    this.skillSlotQueued = null;
     this.interactQueued = false;
 
     return state;

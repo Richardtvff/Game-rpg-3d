@@ -1,12 +1,33 @@
 import * as THREE from 'three';
-import { CollisionObstacle } from '../types';
+import { createRuneShrine } from '../assets/ProceduralModels';
 import { TextureBundle } from '../assets/ProceduralTextures';
+import { createStylizedNpcCharacter } from '../assets/StylizedCharacterBuilder';
 import {
-  createRockCluster,
-  createRuinPillar,
-  createRuneShrine,
-  createSculptedTree,
-} from '../assets/ProceduralModels';
+  createArchitecturalBuilding,
+  createArmorWeaponShop,
+  createBlacksmithForge,
+  createDungeonGate,
+  createMarketStall,
+  createMedievalCastle,
+  createPotionShop,
+  createTavernBuilding,
+  createVillageLantern,
+  createVillageWell,
+  createWarehouseBuilding,
+  createWatchtower,
+} from '../assets/WorldStructures';
+import { WORLD_NPCS } from '../rpg/QuestCatalog';
+import {
+  CollisionObstacle,
+  GatherNodeSummary,
+  NpcSummary,
+  QuestProgressState,
+} from '../types';
+import { CHUNK_SIZE, ChunkManager, GatherNodeInstance } from '../world/ChunkManager';
+import { createRiverBridge } from '../world/FloraAndNature';
+import { getZoneAt, groundHeightAt, ZONE_CATALOG } from '../world/WorldNoise';
+
+export { getZoneAt, groundHeightAt, ZONE_CATALOG };
 
 export interface ShrineInstance {
   id: number;
@@ -20,106 +41,44 @@ export interface ShrineInstance {
   setPurified: (purified: boolean) => void;
 }
 
-export const ARENA_PLAYABLE_RADIUS = 52;
-
-/**
- * Deterministic terrain elevation function (flat sanctuary dais in center, gentle highlands,
- * and natural mountain ridges beyond playable radius so there are no floating walls).
- */
-export function groundHeightAt(x: number, z: number): number {
-  const dist = Math.hypot(x, z);
-
-  // Flat central stone sanctuary basin
-  if (dist < 10.5) {
-    return 0;
-  }
-
-  const blend = THREE.MathUtils.smoothstep(dist, 10.5, 22);
-  const hills =
-    Math.sin(x * 0.085) * Math.cos(z * 0.085) * 1.45 +
-    Math.sin(x * 0.042 + 1.2) * 0.95 +
-    Math.cos(z * 0.055 - 0.7) * 0.85;
-
-  // Natural perimeter mountain rise beyond playable bounds
-  const rimStart = ARENA_PLAYABLE_RADIUS - 2;
-  let rim = 0;
-  if (dist > rimStart) {
-    const t = Math.min((dist - rimStart) / 36, 1.35);
-    rim = t * t * 11.5 + Math.sin(Math.atan2(z, x) * 9) * 1.6 * t;
-  }
-
-  return blend * hills + rim;
+export interface WorldNpcInstance {
+  id: string;
+  x: number;
+  z: number;
+  y: number;
+  group: THREE.Group;
+  markerMesh: THREE.Group;
+  setMarker: (marker: 'none' | 'available' | 'turnin') => void;
 }
 
 export class WorldTerrain {
   public readonly group = new THREE.Group();
-  public readonly obstacles: CollisionObstacle[] = [];
+  public readonly staticObstacles: CollisionObstacle[] = [];
   public readonly shrines: ShrineInstance[] = [];
-  public readonly cameraColliders: THREE.Object3D[] = [];
+  public readonly npcs: WorldNpcInstance[] = [];
+  public readonly staticCameraColliders: THREE.Object3D[] = [];
   public readonly customPropsGroup = new THREE.Group();
+  public readonly chunkManager: ChunkManager;
 
-  private grassInstanced: THREE.InstancedMesh | null = null;
+  private dungeonVortex: THREE.Mesh | null = null;
 
-  constructor(textures: TextureBundle) {
-    this.buildTerrainMesh(textures);
+  constructor(textures: TextureBundle, harvestedNodes: Record<string, number> = {}) {
+    this.chunkManager = new ChunkManager(textures, harvestedNodes);
+    this.group.add(this.chunkManager.group);
+    this.chunkManager.update(0, 0);
+
     this.buildCentralSanctuaryDais(textures);
+    this.buildMedievalVillage(textures);
+    this.buildRoyalCastle(textures);
+    this.buildDungeonEntrance(textures);
     this.buildRuneShrines(textures);
-    this.buildRuinLandmarks(textures);
-    this.buildPerimeterForestAndRocks(textures);
-    this.buildInstancedGrassTufts();
+    this.buildRiverBridges(textures);
+    this.buildWorldNpcs(textures);
     this.group.add(this.customPropsGroup);
   }
 
-  private buildTerrainMesh(textures: TextureBundle) {
-    const size = 230;
-    const segments = 128;
-    const geo = new THREE.PlaneGeometry(size, size, segments, segments);
-    geo.rotateX(-Math.PI / 2);
-
-    const pos = geo.attributes.position;
-    const colors = new Float32Array(pos.count * 3);
-    const col = new THREE.Color();
-
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      const y = groundHeightAt(x, z);
-      pos.setY(i, y);
-
-      const dist = Math.hypot(x, z);
-      if (dist < 11.5) {
-        col.setHex(0x6b7768);
-      } else if (dist > ARENA_PLAYABLE_RADIUS + 4) {
-        // Rocky highland ridge tint
-        const rockMix = THREE.MathUtils.clamp((y - 2) / 10, 0, 1);
-        col.setHex(0x475548).lerp(new THREE.Color(0x525866), rockMix);
-      } else {
-        const mossVar = 0.5 + 0.5 * Math.sin(x * 0.14 + z * 0.12);
-        col.setHex(0x4b6b45).lerp(new THREE.Color(0x627c4e), mossVar * 0.6);
-      }
-
-      colors[i * 3] = col.r;
-      colors[i * 3 + 1] = col.g;
-      colors[i * 3 + 2] = col.b;
-    }
-
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geo.computeVertexNormals();
-
-    const mat = new THREE.MeshStandardMaterial({
-      map: textures.terrainAlbedo,
-      bumpMap: textures.terrainBump,
-      bumpScale: 0.22,
-      vertexColors: true,
-      roughness: 0.92,
-      metalness: 0.02,
-    });
-
-    const terrainMesh = new THREE.Mesh(geo, mat);
-    terrainMesh.receiveShadow = true;
-    terrainMesh.name = 'HighlandTerrain';
-    this.group.add(terrainMesh);
-    this.cameraColliders.push(terrainMesh);
+  public get cameraColliders(): THREE.Object3D[] {
+    return [...this.staticCameraColliders, ...this.chunkManager.cameraColliders];
   }
 
   private buildCentralSanctuaryDais(textures: TextureBundle) {
@@ -131,9 +90,8 @@ export class WorldTerrain {
       metalness: 0.1,
     });
 
-    // Offset Y >= 0.04 to prevent coplanar Z-fighting
     const outerRing = new THREE.Mesh(
-      new THREE.CylinderGeometry(8.8, 9.4, 0.24, 16),
+      new THREE.CylinderGeometry(8.8, 9.4, 0.24, 18),
       stoneMat,
     );
     outerRing.position.y = 0.12;
@@ -141,7 +99,7 @@ export class WorldTerrain {
     this.group.add(outerRing);
 
     const innerDais = new THREE.Mesh(
-      new THREE.CylinderGeometry(5.6, 6.1, 0.18, 12),
+      new THREE.CylinderGeometry(5.6, 6.1, 0.18, 14),
       stoneMat,
     );
     innerDais.position.y = 0.31;
@@ -153,7 +111,7 @@ export class WorldTerrain {
       new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.48,
         side: THREE.DoubleSide,
       }),
     );
@@ -162,11 +120,185 @@ export class WorldTerrain {
     this.group.add(runeRing);
   }
 
+  private buildMedievalVillage(textures: TextureBundle) {
+    // Central Village Cobblestone Plaza Apron
+    const plazaMat = new THREE.MeshStandardMaterial({
+      color: 0x7c828d,
+      map: textures.cobbleAlbedo,
+      roughness: 0.9,
+    });
+    textures.cobbleAlbedo.repeat.set(9, 7);
+    const plaza = new THREE.Mesh(new THREE.BoxGeometry(34, 0.12, 28), plazaMat);
+    plaza.position.set(0, 0.04, 26);
+    plaza.receiveShadow = true;
+    this.group.add(plaza);
+
+    // Central Well
+    const well = createVillageWell(textures);
+    well.position.set(0, 0, 26);
+    this.group.add(well);
+    this.staticCameraColliders.push(well);
+    this.staticObstacles.push({ x: 0, z: 26, radius: 1.4, height: 3.0, kind: 'prop' });
+
+    // Blacksmith Forge (East North)
+    const forge = createBlacksmithForge(textures);
+    forge.position.set(17.5, 0, 22);
+    forge.rotation.y = -Math.PI * 0.5;
+    this.group.add(forge);
+    this.staticCameraColliders.push(forge);
+    this.staticObstacles.push({ x: 17.5, z: 22, radius: 3.8, height: 6, kind: 'building' });
+
+    // Potion & Alchemy Shop (West North)
+    const potionShop = createPotionShop(textures);
+    potionShop.position.set(-16.5, 0, 22);
+    potionShop.rotation.y = Math.PI * 0.5;
+    this.group.add(potionShop);
+    this.staticCameraColliders.push(potionShop);
+    this.staticObstacles.push({ x: -16.5, z: 22, radius: 3.4, height: 5.5, kind: 'building' });
+
+    // Weapons Guild Shop (East South)
+    const weaponShop = createArmorWeaponShop(textures, 'weapons');
+    weaponShop.position.set(14.8, 0, 35);
+    weaponShop.rotation.y = -Math.PI * 0.35;
+    this.group.add(weaponShop);
+    this.staticCameraColliders.push(weaponShop);
+    this.staticObstacles.push({ x: 14.8, z: 35, radius: 3.3, height: 5.5, kind: 'building' });
+
+    // Armor Guild Shop (West South)
+    const armorShop = createArmorWeaponShop(textures, 'armor');
+    armorShop.position.set(-14.8, 0, 35);
+    armorShop.rotation.y = Math.PI * 0.35;
+    this.group.add(armorShop);
+    this.staticCameraColliders.push(armorShop);
+    this.staticObstacles.push({ x: -14.8, z: 35, radius: 3.3, height: 5.5, kind: 'building' });
+
+    // 2-Story Village Tavern (South-Center)
+    const tavern = createTavernBuilding(textures);
+    tavern.position.set(-4.5, 0, 42.5);
+    tavern.rotation.y = Math.PI;
+    this.group.add(tavern);
+    this.staticCameraColliders.push(tavern);
+    this.staticObstacles.push({ x: -4.5, z: 42.5, radius: 4.1, height: 8, kind: 'building' });
+
+    // Village Supply Warehouse & Residential Houses
+    const warehouse = createWarehouseBuilding(textures);
+    warehouse.position.set(7.5, 0, 42.5);
+    warehouse.rotation.y = Math.PI;
+    this.group.add(warehouse);
+    this.staticCameraColliders.push(warehouse);
+    this.staticObstacles.push({ x: 7.5, z: 42.5, radius: 3.9, height: 6.2, kind: 'building' });
+
+    const houses = [
+      { x: -22.5, z: 29, rotY: Math.PI * 0.5, roofHex: 0x8a3426 },
+      { x: 22.5, z: 29, rotY: -Math.PI * 0.5, roofHex: 0x854d0e },
+    ];
+    for (const h of houses) {
+      const house = createArchitecturalBuilding(textures, { roofHex: h.roofHex });
+      house.position.set(h.x, 0, h.z);
+      house.rotation.y = h.rotY;
+      this.group.add(house);
+      this.staticCameraColliders.push(house);
+      this.staticObstacles.push({ x: h.x, z: h.z, radius: 3.4, height: 5.6, kind: 'building' });
+    }
+
+    // Market Stalls around Plaza
+    const stalls: Array<[number, number, number, number]> = [
+      [5.5, 20.2, -0.35, 0xd97706],
+      [-5.5, 20.2, 0.35, 0x059669],
+      [-4.2, 34.5, 2.8, 0x7c3aed],
+    ];
+    for (const [sx, sz, rot, color] of stalls) {
+      const stall = createMarketStall(textures, color);
+      stall.position.set(sx, 0, sz);
+      stall.rotation.y = rot;
+      this.group.add(stall);
+      this.staticObstacles.push({ x: sx, z: sz, radius: 1.6, height: 2.5, kind: 'prop' });
+    }
+
+    // Twin Village Gate Watchtowers
+    for (const wx of [-8.5, 8.5]) {
+      const tower = createWatchtower(textures);
+      tower.position.set(wx, 0, 10.5);
+      this.group.add(tower);
+      this.staticCameraColliders.push(tower);
+      this.staticObstacles.push({ x: wx, z: 10.5, radius: 2.2, height: 11, kind: 'building' });
+    }
+
+    // Warm Street Lanterns along Roads
+    const lanternCoords: Array<[number, number, number]> = [
+      [-4.2, 13.5, 0],
+      [4.2, 13.5, Math.PI],
+      [-4.8, 29.5, 0],
+      [4.8, 29.5, Math.PI],
+      [-4.2, -16, 0],
+      [4.2, -16, Math.PI],
+    ];
+    for (const [lx, lz, rot] of lanternCoords) {
+      const y = groundHeightAt(lx, lz);
+      const post = createVillageLantern(textures);
+      post.position.set(lx, y, lz);
+      post.rotation.y = rot;
+      this.group.add(post);
+      this.staticObstacles.push({ x: lx, z: lz, radius: 0.35, height: 3.2, kind: 'prop' });
+    }
+  }
+
+  private buildRiverBridges(textures: TextureBundle) {
+    // Main South Imperial Road bridge over the river (~z=56)
+    const bridgeZ = 56;
+    const bridge = createRiverBridge(textures);
+    bridge.position.set(0, -0.75, bridgeZ);
+    this.group.add(bridge);
+    this.staticCameraColliders.push(bridge);
+
+    // West Forest bridge (~x=-46, z=-28)
+    const westBridge = createRiverBridge(textures);
+    westBridge.position.set(-46, -0.75, -28);
+    westBridge.rotation.y = Math.PI / 2;
+    this.group.add(westBridge);
+    this.staticCameraColliders.push(westBridge);
+  }
+
+  private buildRoyalCastle(textures: TextureBundle) {
+    const cx = 0;
+    const cz = -69;
+    const cy = groundHeightAt(cx, cz);
+    const castle = createMedievalCastle(textures);
+    castle.position.set(cx, cy, cz);
+    this.group.add(castle);
+    this.staticCameraColliders.push(castle);
+
+    this.staticObstacles.push(
+      { x: -8.6, z: cz + 0.8, radius: 2.8, height: 14, kind: 'building' },
+      { x: 8.6, z: cz + 0.8, radius: 2.8, height: 14, kind: 'building' },
+      { x: -5.8, z: cz, radius: 3.2, height: 8, kind: 'building' },
+      { x: 5.8, z: cz, radius: 3.2, height: 8, kind: 'building' },
+      { x: 0, z: cz - 4.8, radius: 5.2, height: 16, kind: 'building' },
+    );
+  }
+
+  private buildDungeonEntrance(textures: TextureBundle) {
+    const dx = 56;
+    const dz = -54;
+    const dy = groundHeightAt(dx, dz);
+    const gate = createDungeonGate(textures);
+    gate.group.position.set(dx, dy, dz);
+    gate.group.rotation.y = -Math.PI * 0.72;
+    this.group.add(gate.group);
+    this.staticCameraColliders.push(gate.group);
+    this.dungeonVortex = gate.vortex;
+
+    this.staticObstacles.push(
+      { x: dx - 2.2, z: dz + 1.4, radius: 1.1, height: 7, kind: 'pillar' },
+      { x: dx + 2.2, z: dz - 1.4, radius: 1.1, height: 7, kind: 'pillar' },
+    );
+  }
+
   private buildRuneShrines(textures: TextureBundle) {
     const shrineCoords: [number, number][] = [
-      [0, -28],
-      [-26, 20],
-      [26, 20],
+      [0, -34],
+      [-52, 8],
+      [54, -6],
     ];
 
     shrineCoords.forEach(([x, z], idx) => {
@@ -175,14 +307,14 @@ export class WorldTerrain {
       shrine.group.position.set(x, y, z);
       this.group.add(shrine.group);
 
-      this.obstacles.push({
+      this.staticObstacles.push({
         x,
         z,
         radius: 1.7,
         height: 3.2,
         kind: 'shrine',
       });
-      this.cameraColliders.push(shrine.group);
+      this.staticCameraColliders.push(shrine.group);
 
       this.shrines.push({
         id: idx,
@@ -198,189 +330,123 @@ export class WorldTerrain {
     });
   }
 
-  private buildRuinLandmarks(textures: TextureBundle) {
-    const pillarSpots: Array<{ x: number; z: number; h: number; broken: boolean }> = [
-      { x: -8.5, z: -8.5, h: 4.4, broken: false },
-      { x: 8.5, z: -8.5, h: 4.4, broken: false },
-      { x: -8.5, z: 8.5, h: 4.4, broken: true },
-      { x: 8.5, z: 8.5, h: 4.4, broken: false },
-      { x: -18, z: -16, h: 5.0, broken: true },
-      { x: 20, z: -15, h: 4.8, broken: false },
-      { x: 0, z: 33, h: 5.2, broken: false },
-      { x: -30, z: -4, h: 4.6, broken: true },
-      { x: 31, z: -2, h: 4.6, broken: false },
-    ];
+  private buildWorldNpcs(textures: TextureBundle) {
+    const npcStyles: Record<
+      string,
+      {
+        gender: 'male' | 'female';
+        hairStyle: 'noble_swept' | 'long_ponytail' | 'spiky_hero' | 'braided_crown' | 'wind_bob';
+      }
+    > = {
+      npc_eldrin: { gender: 'male', hairStyle: 'noble_swept' },
+      npc_lyra: { gender: 'female', hairStyle: 'long_ponytail' },
+      npc_kael: { gender: 'male', hairStyle: 'spiky_hero' },
+      npc_vespera: { gender: 'female', hairStyle: 'braided_crown' },
+      npc_thorin: { gender: 'male', hairStyle: 'spiky_hero' },
+      npc_alira: { gender: 'female', hairStyle: 'wind_bob' },
+      npc_garrick: { gender: 'male', hairStyle: 'noble_swept' },
+      npc_seraphina: { gender: 'female', hairStyle: 'long_ponytail' },
+      npc_zarath: { gender: 'male', hairStyle: 'noble_swept' },
+    };
 
-    for (const p of pillarSpots) {
-      const y = groundHeightAt(p.x, p.z);
-      const pillar = createRuinPillar(textures, p.h, p.broken);
-      pillar.position.set(p.x, y, p.z);
-      this.group.add(pillar);
-      this.cameraColliders.push(pillar);
-      this.obstacles.push({
-        x: p.x,
-        z: p.z,
-        radius: 0.9,
-        height: p.h,
-        kind: 'pillar',
+    for (const bp of WORLD_NPCS) {
+      const y = groundHeightAt(bp.x, bp.z);
+      const style = npcStyles[bp.id] ?? { gender: 'male', hairStyle: 'noble_swept' };
+      const built = createStylizedNpcCharacter(textures, {
+        robeHex: bp.robeHex,
+        accentHex: bp.accentHex,
+        hairHex: bp.hairHex,
+        gender: style.gender,
+        hairStyle: style.hairStyle,
+        marker: bp.role === 'merchant' ? 'none' : 'available',
+        role: bp.role,
+      });
+
+      built.group.position.set(bp.x, y, bp.z);
+      built.group.rotation.y = bp.facingYaw;
+      this.group.add(built.group);
+
+      this.staticObstacles.push({
+        x: bp.x,
+        z: bp.z,
+        radius: 0.65,
+        height: 1.9,
+        kind: 'npc',
+      });
+
+      this.npcs.push({
+        id: bp.id,
+        x: bp.x,
+        z: bp.z,
+        y,
+        group: built.group,
+        markerMesh: built.markerMesh,
+        setMarker: built.setMarker,
       });
     }
   }
 
-  private buildPerimeterForestAndRocks(textures: TextureBundle) {
-    // Inner playable scenic rocks & trees
-    const innerTrees: Array<[number, number, number]> = [
-      [-19, 10, 1.1],
-      [21, 9, 1.25],
-      [-15, -31, 1.15],
-      [17, -30, 1.0],
-      [-36, 14, 1.3],
-      [37, 12, 1.2],
-      [-28, -28, 1.25],
-      [29, -27, 1.15],
-      [-12, 36, 1.1],
-      [14, 37, 1.25],
-    ];
-
-    for (const [x, z, sc] of innerTrees) {
-      const y = groundHeightAt(x, z);
-      const tree = createSculptedTree(textures, sc);
-      tree.position.set(x, y, z);
-      this.group.add(tree);
-      this.obstacles.push({
-        x,
-        z,
-        radius: 0.65 * sc,
-        height: 5.2 * sc,
-        kind: 'tree',
-      });
+  public syncNpcQuestMarkers(
+    quests: Record<string, QuestProgressState>,
+    giverMap: Record<string, 'none' | 'available' | 'turnin'>,
+  ) {
+    void quests;
+    for (const npc of this.npcs) {
+      npc.setMarker(giverMap[npc.id] ?? 'none');
     }
-
-    const rockSpots: Array<[number, number, number]> = [
-      [-24, -6, 1.2],
-      [24, -9, 1.35],
-      [-9, -24, 1.1],
-      [11, 25, 1.3],
-      [-34, 28, 1.5],
-      [35, -24, 1.4],
-      [0, -40, 1.45],
-    ];
-
-    for (const [x, z, sc] of rockSpots) {
-      const y = groundHeightAt(x, z);
-      const rock = createRockCluster(textures, sc);
-      rock.position.set(x, y, z);
-      rock.rotation.y = x * 0.37;
-      this.group.add(rock);
-      this.cameraColliders.push(rock);
-      this.obstacles.push({
-        x,
-        z,
-        radius: 1.45 * sc,
-        height: 1.8 * sc,
-        kind: 'rock',
-      });
-    }
-
-    // Instanced Perimeter Pine Grove (96 trees surrounding the highland basin)
-    const treeCount = 96;
-    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.4, 2.6, 6);
-    trunkGeo.translate(0, 1.3, 0);
-    const trunkMat = new THREE.MeshStandardMaterial({
-      color: 0x5c402c,
-      map: textures.barkAlbedo,
-      roughness: 0.92,
-    });
-
-    const crownGeo = new THREE.ConeGeometry(1.75, 4.2, 7);
-    crownGeo.translate(0, 4.1, 0);
-    const crownMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.85,
-      metalness: 0.02,
-    });
-
-    const instTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
-    const instCrowns = new THREE.InstancedMesh(crownGeo, crownMat, treeCount);
-    instTrunks.castShadow = true;
-    instCrowns.castShadow = true;
-    instCrowns.receiveShadow = true;
-
-    const dummy = new THREE.Object3D();
-    const tint = new THREE.Color();
-
-    for (let i = 0; i < treeCount; i++) {
-      const angle = (i / treeCount) * Math.PI * 2 + (i % 3) * 0.04;
-      const radius = ARENA_PLAYABLE_RADIUS + 4 + ((i * 19) % 24);
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
-      const y = groundHeightAt(x, z) - 0.25;
-      const scale = 0.88 + ((i * 13) % 30) / 100; // ±15% natural scale variation
-
-      dummy.position.set(x, y, z);
-      dummy.rotation.set(0, angle * 2.1, 0);
-      dummy.scale.setScalar(scale);
-      dummy.updateMatrix();
-
-      instTrunks.setMatrixAt(i, dummy.matrix);
-      instCrowns.setMatrixAt(i, dummy.matrix);
-
-      const gShade = 0.24 + ((i * 7) % 15) / 100;
-      tint.setRGB(0.14, gShade, 0.18);
-      instCrowns.setColorAt(i, tint);
-    }
-
-    instTrunks.instanceMatrix.needsUpdate = true;
-    instCrowns.instanceMatrix.needsUpdate = true;
-    if (instCrowns.instanceColor) instCrowns.instanceColor.needsUpdate = true;
-    instTrunks.computeBoundingSphere();
-    instCrowns.computeBoundingSphere();
-
-    this.group.add(instTrunks, instCrowns);
   }
 
-  private buildInstancedGrassTufts() {
-    const count = 160;
-    const tuftGeo = new THREE.ConeGeometry(0.18, 0.55, 4);
-    tuftGeo.translate(0, 0.25, 0);
-    const tuftMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.9,
-      metalness: 0.0,
-    });
-
-    this.grassInstanced = new THREE.InstancedMesh(tuftGeo, tuftMat, count);
-    const dummy = new THREE.Object3D();
-    const col = new THREE.Color();
-
-    for (let i = 0; i < count; i++) {
-      const angle = i * 2.39996; // Golden angle distribution
-      const r = 11.5 + Math.sqrt(i / count) * (ARENA_PLAYABLE_RADIUS - 13);
-      const x = Math.cos(angle) * r;
-      const z = Math.sin(angle) * r;
-      const y = groundHeightAt(x, z);
-
-      dummy.position.set(x, y, z);
-      dummy.rotation.set(0.08 * Math.sin(i), angle, 0.08 * Math.cos(i));
-      const sc = 0.75 + ((i * 17) % 50) / 100;
-      dummy.scale.set(sc, sc * 1.15, sc);
-      dummy.updateMatrix();
-
-      this.grassInstanced.setMatrixAt(i, dummy.matrix);
-      col.setHex(i % 2 === 0 ? 0x4b7744 : 0x5d8a4b);
-      this.grassInstanced.setColorAt(i, col);
+  public getNearestNpc(
+    px: number,
+    pz: number,
+    giverMap: Record<string, 'none' | 'available' | 'turnin'>,
+    maxRange = 3.8,
+  ): NpcSummary | null {
+    let bestDist = maxRange;
+    let best: NpcSummary | null = null;
+    for (const bp of WORLD_NPCS) {
+      const d = Math.hypot(px - bp.x, pz - bp.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = {
+          id: bp.id,
+          name: bp.name,
+          title: bp.title,
+          role: bp.role,
+          merchantId: bp.merchantId,
+          x: bp.x,
+          z: bp.z,
+          greeting: bp.greeting,
+          questMarker: giverMap[bp.id] ?? 'none',
+        };
+      }
     }
+    return best;
+  }
 
-    this.grassInstanced.instanceMatrix.needsUpdate = true;
-    if (this.grassInstanced.instanceColor) {
-      this.grassInstanced.instanceColor.needsUpdate = true;
-    }
-    this.grassInstanced.computeBoundingSphere();
-    this.group.add(this.grassInstanced);
+  public getNearestGatherNodeSummary(
+    px: number,
+    pz: number,
+    maxRange = 3.2,
+  ): { instance: GatherNodeInstance; summary: GatherNodeSummary } | null {
+    const node = this.chunkManager.getNearestGatherNode(px, pz, maxRange);
+    if (!node) return null;
+    return {
+      instance: node,
+      summary: {
+        id: node.id,
+        nodeType: node.nodeType,
+        label: node.label,
+        itemId: node.itemId,
+        x: node.x,
+        z: node.z,
+      },
+    };
   }
 
   /**
-   * Resolves horizontal circle-vs-obstacle & arena boundary collision.
+   * Resolves horizontal circle-vs-obstacle collision across both Village hubs and streamed chunks.
+   * Zero invisible arena boundary walls!
    */
   public resolveMovementCollision(
     x: number,
@@ -390,38 +456,41 @@ export class WorldTerrain {
     let rx = x;
     let rz = z;
 
-    for (const obs of this.obstacles) {
-      const dx = rx - obs.x;
-      const dz = rz - obs.z;
-      const minDist = actorRadius + obs.radius;
-      const distSq = dx * dx + dz * dz;
+    const resolveList = (list: CollisionObstacle[]) => {
+      for (const obs of list) {
+        const dx = rx - obs.x;
+        const dz = rz - obs.z;
+        const minDist = actorRadius + obs.radius;
+        const distSq = dx * dx + dz * dz;
 
-      if (distSq < minDist * minDist && distSq > 0.00001) {
-        const dist = Math.sqrt(distSq);
-        const push = (minDist - dist) / dist;
-        rx += dx * push;
-        rz += dz * push;
+        if (distSq < minDist * minDist && distSq > 0.00001) {
+          const dist = Math.sqrt(distSq);
+          const push = (minDist - dist) / dist;
+          rx += dx * push;
+          rz += dz * push;
+        }
       }
-    }
+    };
 
-    // Keep inside natural playable highland basin
-    const distFromCenter = Math.hypot(rx, rz);
-    const maxR = ARENA_PLAYABLE_RADIUS - actorRadius;
-    if (distFromCenter > maxR) {
-      const scale = maxR / distFromCenter;
-      rx *= scale;
-      rz *= scale;
-    }
+    resolveList(this.staticObstacles);
+    resolveList(this.chunkManager.getActiveObstacles());
 
     return { x: rx, z: rz };
+  }
+
+  public getChunkCoord(x: number, z: number): { cx: number; cz: number } {
+    return {
+      cx: Math.floor((x + CHUNK_SIZE * 0.5) / CHUNK_SIZE),
+      cz: Math.floor((z + CHUNK_SIZE * 0.5) / CHUNK_SIZE),
+    };
   }
 
   public addImportedProp(group: THREE.Group, x: number, z: number, radius = 1.0) {
     const y = groundHeightAt(x, z);
     group.position.set(x, y, z);
     this.customPropsGroup.add(group);
-    this.cameraColliders.push(group);
-    this.obstacles.push({
+    this.staticCameraColliders.push(group);
+    this.staticObstacles.push({
       x,
       z,
       radius,
@@ -430,11 +499,25 @@ export class WorldTerrain {
     });
   }
 
-  public update(elapsed: number) {
+  public update(elapsed: number, playerX = 0, playerZ = 0) {
+    this.chunkManager.update(playerX, playerZ);
+
     for (const s of this.shrines) {
       s.crystal.rotation.y = elapsed * (s.purified ? 1.8 : 0.9);
       s.crystal.position.y = 2.35 + Math.sin(elapsed * 2.2 + s.id) * 0.14;
       s.ring.rotation.z = elapsed * (s.purified ? -1.4 : 0.7);
     }
+    for (let i = 0; i < this.npcs.length; i++) {
+      const n = this.npcs[i];
+      n.markerMesh.position.y = 2.42 + Math.sin(elapsed * 2.6 + i) * 0.08;
+      n.markerMesh.rotation.y = elapsed * 1.4;
+    }
+    if (this.dungeonVortex) {
+      this.dungeonVortex.rotation.z = elapsed * 1.1;
+    }
+  }
+
+  public dispose() {
+    this.chunkManager.dispose();
   }
 }

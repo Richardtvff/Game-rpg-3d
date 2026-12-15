@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { EnemyArchetype, GLBCategory, NormalizedGLBModel } from '../types';
+import { GLBCategory, MonsterSpeciesId, NormalizedGLBModel } from '../types';
+import { registerGlbOverrideUrl } from './AssetCatalog';
 
 export type CanonicalAnimState =
   | 'idle'
@@ -20,14 +21,36 @@ export interface GLBManifestEntry {
   category: GLBCategory;
   url: string;
   targetHeight: number;
-  targetArchetype?: EnemyArchetype;
+  targetArchetype?: MonsterSpeciesId;
+  catalogAssetId?: string;
 }
 
 /**
- * Manifest ready for future hosted .glb expansions (e.g. /models/hero.glb).
- * Keeping entries empty by default ensures zero 404 requests until assets are added.
+ * Manifest ready for hosted Blender .glb expansions (e.g. /models/slime.glb).
  */
 export const DEFAULT_GLB_MANIFEST: GLBManifestEntry[] = [];
+
+const MAX_CACHED_MODELS = 28;
+
+function disposeObjectResources(root: THREE.Object3D) {
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.isMesh) {
+      mesh.geometry?.dispose();
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        if (!m) continue;
+        const std = m as THREE.MeshStandardMaterial;
+        std.map?.dispose();
+        std.normalMap?.dispose();
+        std.roughnessMap?.dispose();
+        std.metalnessMap?.dispose();
+        std.emissiveMap?.dispose();
+        m.dispose();
+      }
+    }
+  });
+}
 
 /**
  * Manages AnimationMixer & fuzzy clip matching for any imported GLB character/monster.
@@ -72,23 +95,16 @@ export class GLBAnimationController {
     const firstAction = this.actions.get(clips[0].name.toLowerCase()) ?? null;
 
     const idle =
-      this.findClipByKeywords(clips, ['idle', 'stand', 'breath', 'wait']) ??
-      firstAction;
-    const walk =
-      this.findClipByKeywords(clips, ['walk', 'move', 'patrol']) ?? idle;
-    const run =
-      this.findClipByKeywords(clips, ['run', 'sprint', 'jog', 'dash']) ?? walk;
+      this.findClipByKeywords(clips, ['idle', 'stand', 'breath', 'wait']) ?? firstAction;
+    const walk = this.findClipByKeywords(clips, ['walk', 'move', 'patrol']) ?? idle;
+    const run = this.findClipByKeywords(clips, ['run', 'sprint', 'jog', 'dash']) ?? walk;
     const attack =
-      this.findClipByKeywords(clips, ['attack', 'slash', 'swing', 'strike', 'hit1', 'punch']) ??
+      this.findClipByKeywords(clips, ['attack', 'slash', 'swing', 'strike', 'hit1', 'bite']) ??
       run;
-    const jump =
-      this.findClipByKeywords(clips, ['jump', 'leap', 'air']) ?? run;
-    const dodge =
-      this.findClipByKeywords(clips, ['roll', 'dodge', 'evade', 'dash']) ?? run;
-    const hit =
-      this.findClipByKeywords(clips, ['hit', 'damage', 'hurt', 'stagger']) ?? idle;
-    const die =
-      this.findClipByKeywords(clips, ['die', 'death', 'defeat', 'fall']) ?? idle;
+    const jump = this.findClipByKeywords(clips, ['jump', 'leap', 'bounce', 'air']) ?? run;
+    const dodge = this.findClipByKeywords(clips, ['roll', 'dodge', 'evade', 'dash']) ?? run;
+    const hit = this.findClipByKeywords(clips, ['hit', 'damage', 'hurt', 'stagger']) ?? idle;
+    const die = this.findClipByKeywords(clips, ['die', 'death', 'defeat', 'fall']) ?? idle;
 
     if (idle) this.stateMap.set('idle', idle);
     if (walk) this.stateMap.set('walk', walk);
@@ -116,7 +132,11 @@ export class GLBAnimationController {
     if (!next) return;
 
     const isOneShot =
-      state === 'attack' || state === 'jump' || state === 'dodge' || state === 'hit' || state === 'die';
+      state === 'attack' ||
+      state === 'jump' ||
+      state === 'dodge' ||
+      state === 'hit' ||
+      state === 'die';
 
     if (isOneShot) {
       next.setLoop(THREE.LoopOnce, 1);
@@ -157,7 +177,7 @@ export class GLBAnimationController {
 }
 
 /**
- * Central GLB Asset Loader & Registry prepared for Characters, Monsters, and Props.
+ * Central GLB Asset Loader & Registry supporting Characters, 50 Monster Species, Buildings, Weapons & Props.
  */
 export class GLBAssetSystem {
   private loader: GLTFLoader;
@@ -165,8 +185,10 @@ export class GLBAssetSystem {
   private cache = new Map<string, NormalizedGLBModel>();
 
   private playerModel: NormalizedGLBModel | null = null;
-  private monsterOverrides = new Map<EnemyArchetype, NormalizedGLBModel>();
+  private monsterOverrides = new Map<MonsterSpeciesId, NormalizedGLBModel>();
   private importedProps: NormalizedGLBModel[] = [];
+  private importedBuildings = new Map<string, NormalizedGLBModel>();
+  private importedWeapons = new Map<string, NormalizedGLBModel>();
 
   constructor() {
     this.loader = new GLTFLoader();
@@ -175,6 +197,23 @@ export class GLBAssetSystem {
       'https://www.gstatic.com/draco/versioned/decoders/1.5.6/',
     );
     this.loader.setDRACOLoader(this.dracoLoader);
+  }
+
+  public async loadManifest(entries: GLBManifestEntry[]): Promise<void> {
+    for (const entry of entries) {
+      try {
+        await this.loadFromUrl(entry.url, {
+          id: entry.id,
+          name: entry.name,
+          category: entry.category,
+          targetHeight: entry.targetHeight,
+          targetArchetype: entry.targetArchetype,
+          catalogAssetId: entry.catalogAssetId,
+        });
+      } catch (err) {
+        console.warn(`[GLBAssetSystem] Failed manifest entry "${entry.id}"`, err);
+      }
+    }
   }
 
   /**
@@ -187,11 +226,17 @@ export class GLBAssetSystem {
       name?: string;
       category: GLBCategory;
       targetHeight?: number;
-      targetArchetype?: EnemyArchetype;
+      targetArchetype?: MonsterSpeciesId;
+      catalogAssetId?: string;
     },
   ): Promise<NormalizedGLBModel> {
-    if (this.cache.has(url)) {
-      return this.cache.get(url)!;
+    const existing = this.cache.get(url);
+    if (existing) {
+      // Refresh LRU order
+      this.cache.delete(url);
+      this.cache.set(url, existing);
+      this.assignSlot(existing, options.targetArchetype);
+      return existing;
     }
 
     const gltf = await new Promise<GLTF>((resolve, reject) => {
@@ -205,7 +250,10 @@ export class GLBAssetSystem {
       targetHeight: options.targetHeight ?? this.defaultHeightFor(options.category),
     });
 
-    this.cache.set(url, normalized);
+    this.putCache(url, normalized);
+    if (options.catalogAssetId) {
+      registerGlbOverrideUrl(options.catalogAssetId, url);
+    }
     this.assignSlot(normalized, options.targetArchetype);
     return normalized;
   }
@@ -216,7 +264,7 @@ export class GLBAssetSystem {
   public async loadFromFile(
     file: File,
     category: GLBCategory,
-    targetArchetype?: EnemyArchetype,
+    targetArchetype?: MonsterSpeciesId,
     targetHeight?: number,
   ): Promise<NormalizedGLBModel> {
     const buffer = await file.arrayBuffer();
@@ -232,8 +280,23 @@ export class GLBAssetSystem {
       targetHeight: targetHeight ?? this.defaultHeightFor(category),
     });
 
+    this.putCache(normalized.id, normalized);
     this.assignSlot(normalized, targetArchetype);
     return normalized;
+  }
+
+  private putCache(key: string, model: NormalizedGLBModel) {
+    if (this.cache.size >= MAX_CACHED_MODELS) {
+      const oldestKey = this.cache.keys().next().value;
+      if (oldestKey) {
+        const oldest = this.cache.get(oldestKey);
+        this.cache.delete(oldestKey);
+        if (oldest && oldest !== this.playerModel) {
+          disposeObjectResources(oldest.scene);
+        }
+      }
+    }
+    this.cache.set(key, model);
   }
 
   private defaultHeightFor(category: GLBCategory): number {
@@ -241,24 +304,34 @@ export class GLBAssetSystem {
       case 'player':
         return 1.85;
       case 'monster':
-        return 2.15;
+        return 2.0;
+      case 'building':
+        return 6.2;
+      case 'weapon':
+        return 1.15;
       case 'prop':
+      default:
         return 2.0;
     }
   }
 
-  private assignSlot(model: NormalizedGLBModel, targetArchetype?: EnemyArchetype) {
+  private assignSlot(model: NormalizedGLBModel, targetArchetype?: MonsterSpeciesId) {
     if (model.category === 'player') {
       this.playerModel = model;
     } else if (model.category === 'monster') {
-      this.monsterOverrides.set(targetArchetype ?? 'golem', model);
+      this.monsterOverrides.set(targetArchetype ?? 'slime', model);
+    } else if (model.category === 'building') {
+      this.importedBuildings.set(model.id, model);
+    } else if (model.category === 'weapon') {
+      this.importedWeapons.set(model.id, model);
     } else {
       this.importedProps.push(model);
     }
   }
 
   /**
-   * Scales uniformly to targetHeight, centers X/Z, and places bottom at y = 0.
+   * Scales uniformly to targetHeight, centers X/Z, places bottom pivot strictly at y = 0,
+   * validates missing materials, and enables consistent shadows & PBR env reflection.
    */
   private normalizeGLTF(
     gltf: GLTF,
@@ -286,16 +359,30 @@ export class GLBAssetSystem {
       -center.z * scaleFactor,
     );
 
+    const fallbackMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      roughness: 0.55,
+      metalness: 0.15,
+    });
+
     rawScene.traverse((child) => {
       const mesh = child as THREE.Mesh;
       if (mesh.isMesh) {
         mesh.castShadow = true;
         mesh.receiveShadow = true;
+        if (!mesh.material) {
+          mesh.material = fallbackMat.clone();
+        }
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         for (const m of mats) {
-          if (m && 'envMapIntensity' in m) {
-            (m as THREE.MeshStandardMaterial).envMapIntensity = 0.9;
+          if (!m) continue;
+          if ('envMapIntensity' in m) {
+            (m as THREE.MeshStandardMaterial).envMapIntensity = 0.92;
           }
+          if ('map' in m && (m as THREE.MeshStandardMaterial).map) {
+            (m as THREE.MeshStandardMaterial).map!.colorSpace = THREE.SRGBColorSpace;
+          }
+          m.needsUpdate = true;
         }
       }
     });
@@ -337,13 +424,13 @@ export class GLBAssetSystem {
     this.playerModel = null;
   }
 
-  public getMonsterOverride(archetype: EnemyArchetype): NormalizedGLBModel | null {
-    return this.monsterOverrides.get(archetype) ?? null;
+  public getMonsterOverride(species: MonsterSpeciesId): NormalizedGLBModel | null {
+    return this.monsterOverrides.get(species) ?? null;
   }
 
-  public clearMonsterOverride(archetype?: EnemyArchetype) {
-    if (archetype) {
-      this.monsterOverrides.delete(archetype);
+  public clearMonsterOverride(species?: MonsterSpeciesId) {
+    if (species) {
+      this.monsterOverrides.delete(species);
     } else {
       this.monsterOverrides.clear();
     }
@@ -353,8 +440,19 @@ export class GLBAssetSystem {
     return this.importedProps;
   }
 
+  public getImportedBuildings(): NormalizedGLBModel[] {
+    return Array.from(this.importedBuildings.values());
+  }
+
+  public getImportedWeapons(): NormalizedGLBModel[] {
+    return Array.from(this.importedWeapons.values());
+  }
+
   public dispose() {
     this.dracoLoader.dispose();
+    for (const model of this.cache.values()) {
+      disposeObjectResources(model.scene);
+    }
     this.cache.clear();
   }
 }

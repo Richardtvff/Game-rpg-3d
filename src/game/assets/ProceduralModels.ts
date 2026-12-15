@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import {
+  AvatarId,
   EnemyArchetype,
   ProceduralCharacterRig,
   ProceduralMonsterRig,
+  SkinId,
 } from '../types';
+import { getSkinConfig } from './CustomizationCatalog';
 import { TextureBundle } from './ProceduralTextures';
 
 function setShadows(obj: THREE.Object3D, cast = true, receive = true) {
@@ -31,49 +34,56 @@ function makeContactShadowMesh(textures: TextureBundle, radius: number): THREE.M
 }
 
 /**
- * 12-part articulated Hero Knight/Ranger model with bottom-center pivot (y = 0).
- * Designed with varied roughness/metalness and beveled silhouette details.
+ * Articulated multi-part Hero Avatar builder with 3 distinct silhouettes & 6 PBR Skins.
+ * Bottom-center pivot (y = 0).
  */
-export function createHeroCharacter(textures: TextureBundle): ProceduralCharacterRig {
+export function createHeroCharacter(
+  textures: TextureBundle,
+  avatarId: AvatarId = 'guardian',
+  skinId: SkinId = 'aether_steel',
+): ProceduralCharacterRig {
+  const skin = getSkinConfig(skinId);
+  const resolvedAvatar = avatarId === 'custom_glb' ? 'guardian' : avatarId;
+
   const group = new THREE.Group();
-  group.name = 'ProceduralHero';
+  group.name = `ProceduralHero_${resolvedAvatar}_${skinId}`;
 
   const steelMat = new THREE.MeshPhysicalMaterial({
-    color: 0xcbd5e1,
+    color: skin.armorHex,
     map: textures.armorAlbedo,
-    metalness: 0.88,
-    roughness: 0.24,
+    metalness: skin.metalness,
+    roughness: skin.roughness,
     clearcoat: 0.35,
   });
 
   const darkLeatherMat = new THREE.MeshStandardMaterial({
-    color: 0x28313f,
+    color: skin.leatherHex,
     roughness: 0.78,
     metalness: 0.08,
   });
 
   const goldTrimMat = new THREE.MeshStandardMaterial({
-    color: 0xe6a838,
+    color: skin.trimHex,
     metalness: 0.9,
     roughness: 0.22,
   });
 
   const tunicMat = new THREE.MeshStandardMaterial({
-    color: 0x1e4d6b,
+    color: skin.tunicHex,
     roughness: 0.85,
     metalness: 0.05,
   });
 
   const capeMat = new THREE.MeshStandardMaterial({
-    color: 0x8c2732,
+    color: skin.capeHex,
     roughness: 0.88,
     metalness: 0.04,
     side: THREE.DoubleSide,
   });
 
   const visorGlowMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    emissive: 0x0ea5e9,
+    color: skin.glowHex,
+    emissive: skin.glowHex,
     emissiveIntensity: 1.9,
     roughness: 0.15,
     metalness: 0.2,
@@ -87,16 +97,22 @@ export function createHeroCharacter(textures: TextureBundle): ProceduralCharacte
     const leg = new THREE.Group();
     leg.position.set(xOffset, 0.86, 0);
 
+    const thighRadius = resolvedAvatar === 'shadow_blade' ? 0.095 : 0.11;
     const thigh = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.11, 0.26, 6, 10),
+      new THREE.CapsuleGeometry(thighRadius, 0.26, 6, 10),
       darkLeatherMat,
     );
     thigh.position.y = -0.22;
     leg.add(thigh);
 
     const greave = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.105, 0.085, 0.36, 10),
-      steelMat,
+      new THREE.CylinderGeometry(
+        resolvedAvatar === 'runic_arcanist' ? 0.095 : 0.105,
+        0.085,
+        0.36,
+        10,
+      ),
+      resolvedAvatar === 'runic_arcanist' ? tunicMat : steelMat,
     );
     greave.position.y = -0.56;
     leg.add(greave);
@@ -111,8 +127,9 @@ export function createHeroCharacter(textures: TextureBundle): ProceduralCharacte
     return leg;
   };
 
-  const leftLeg = makeLeg(-0.16);
-  const rightLeg = makeLeg(0.16);
+  const legSpacing = resolvedAvatar === 'shadow_blade' ? 0.145 : 0.16;
+  const leftLeg = makeLeg(-legSpacing);
+  const rightLeg = makeLeg(legSpacing);
   group.add(leftLeg, rightLeg);
 
   // Torso group (pivoted at waist y = 0.88)
@@ -134,45 +151,97 @@ export function createHeroCharacter(textures: TextureBundle): ProceduralCharacte
   beltBuckle.position.set(0, 0.05, 0.24);
   torso.add(beltBuckle);
 
-  // Sculpted cuirass (beveled extrusion)
-  const chestShape = new THREE.Shape();
-  chestShape.moveTo(-0.26, 0);
-  chestShape.lineTo(0.26, 0);
-  chestShape.lineTo(0.32, 0.44);
-  chestShape.lineTo(0.18, 0.56);
-  chestShape.lineTo(-0.18, 0.56);
-  chestShape.lineTo(-0.32, 0.44);
-  chestShape.closePath();
+  // Sculpted torso silhouette per Avatar
+  if (resolvedAvatar === 'guardian') {
+    const chestShape = new THREE.Shape();
+    chestShape.moveTo(-0.26, 0);
+    chestShape.lineTo(0.26, 0);
+    chestShape.lineTo(0.32, 0.44);
+    chestShape.lineTo(0.18, 0.56);
+    chestShape.lineTo(-0.18, 0.56);
+    chestShape.lineTo(-0.32, 0.44);
+    chestShape.closePath();
 
-  const chestGeo = new THREE.ExtrudeGeometry(chestShape, {
-    depth: 0.26,
-    bevelEnabled: true,
-    bevelThickness: 0.04,
-    bevelSize: 0.035,
-    bevelSegments: 2,
-  });
-  chestGeo.center();
-  const chestPlate = new THREE.Mesh(chestGeo, steelMat);
-  chestPlate.position.set(0, 0.34, 0);
-  torso.add(chestPlate);
+    const chestGeo = new THREE.ExtrudeGeometry(chestShape, {
+      depth: 0.26,
+      bevelEnabled: true,
+      bevelThickness: 0.04,
+      bevelSize: 0.035,
+      bevelSegments: 2,
+    });
+    chestGeo.center();
+    const chestPlate = new THREE.Mesh(chestGeo, steelMat);
+    chestPlate.position.set(0, 0.34, 0);
+    torso.add(chestPlate);
+  } else if (resolvedAvatar === 'shadow_blade') {
+    const vest = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.27, 0.2, 0.54, 8),
+      darkLeatherMat,
+    );
+    vest.position.set(0, 0.33, 0);
+    vest.scale.set(1.05, 1, 0.78);
+    torso.add(vest);
 
-  // Lower tunic skirt
+    const chestStrap = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.08, 0.34),
+      steelMat,
+    );
+    chestStrap.position.set(0, 0.36, 0.02);
+    chestStrap.rotation.z = 0.45;
+    torso.add(chestStrap);
+  } else {
+    // runic_arcanist
+    const robeChest = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.28, 0.56, 10),
+      tunicMat,
+    );
+    robeChest.position.set(0, 0.33, 0);
+    torso.add(robeChest);
+
+    const runeCore = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.1, 0),
+      visorGlowMat,
+    );
+    runeCore.position.set(0, 0.38, 0.24);
+    torso.add(runeCore);
+
+    const collar = new THREE.Mesh(
+      new THREE.TorusGeometry(0.24, 0.04, 6, 14, Math.PI * 1.3),
+      goldTrimMat,
+    );
+    collar.rotation.x = Math.PI / 2.2;
+    collar.rotation.z = -Math.PI * 0.65;
+    collar.position.set(0, 0.56, -0.02);
+    torso.add(collar);
+  }
+
+  // Lower skirt / coat tail
   const skirt = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.23, 0.31, 0.26, 10, 1, true),
+    new THREE.CylinderGeometry(
+      0.23,
+      resolvedAvatar === 'runic_arcanist' ? 0.42 : 0.31,
+      resolvedAvatar === 'runic_arcanist' ? 0.52 : 0.26,
+      10,
+      1,
+      true,
+    ),
     tunicMat,
   );
-  skirt.position.set(0, -0.09, 0);
+  skirt.position.set(0, resolvedAvatar === 'runic_arcanist' ? -0.22 : -0.09, 0);
   torso.add(skirt);
 
-  // Cape
-  const capeGeo = new THREE.PlaneGeometry(0.56, 0.92, 4, 6);
+  // Cape / Split Scarf
+  const capeGeo =
+    resolvedAvatar === 'shadow_blade'
+      ? new THREE.PlaneGeometry(0.36, 0.98, 3, 6)
+      : new THREE.PlaneGeometry(0.58, 0.92, 4, 6);
   capeGeo.translate(0, -0.46, 0);
   const cape = new THREE.Mesh(capeGeo, capeMat);
   cape.position.set(0, 0.56, -0.18);
   cape.rotation.x = 0.14;
   torso.add(cape);
 
-  // Head + Helmet + Glowing Visor
+  // Head per Avatar
   const head = new THREE.Group();
   head.position.set(0, 0.66, 0);
   torso.add(head);
@@ -184,49 +253,124 @@ export function createHeroCharacter(textures: TextureBundle): ProceduralCharacte
   neck.position.y = 0.04;
   head.add(neck);
 
-  const helm = new THREE.Mesh(
-    new THREE.SphereGeometry(0.21, 14, 12),
-    steelMat,
-  );
-  helm.position.y = 0.22;
-  helm.scale.set(0.95, 1.08, 1.04);
-  head.add(helm);
+  if (resolvedAvatar === 'guardian') {
+    const helm = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), steelMat);
+    helm.position.y = 0.22;
+    helm.scale.set(0.95, 1.08, 1.04);
+    head.add(helm);
 
-  const crest = new THREE.Mesh(
-    new THREE.BoxGeometry(0.055, 0.14, 0.32),
-    goldTrimMat,
-  );
-  crest.position.set(0, 0.41, -0.02);
-  head.add(crest);
+    const crest = new THREE.Mesh(
+      new THREE.BoxGeometry(0.055, 0.14, 0.32),
+      goldTrimMat,
+    );
+    crest.position.set(0, 0.41, -0.02);
+    head.add(crest);
 
-  const visor = new THREE.Mesh(
-    new THREE.BoxGeometry(0.24, 0.055, 0.08),
-    visorGlowMat,
-  );
-  visor.position.set(0, 0.22, 0.19);
-  head.add(visor);
+    const visor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.055, 0.08),
+      visorGlowMat,
+    );
+    visor.position.set(0, 0.22, 0.19);
+    head.add(visor);
+  } else if (resolvedAvatar === 'shadow_blade') {
+    const hood = new THREE.Mesh(
+      new THREE.ConeGeometry(0.25, 0.44, 7),
+      capeMat,
+    );
+    hood.position.set(0, 0.26, -0.02);
+    hood.rotation.x = -0.18;
+    head.add(hood);
+
+    const mask = new THREE.Mesh(
+      new THREE.SphereGeometry(0.17, 10, 10),
+      darkLeatherMat,
+    );
+    mask.position.set(0, 0.2, 0.03);
+    head.add(mask);
+
+    for (const side of [-1, 1]) {
+      const eye = new THREE.Mesh(
+        new THREE.BoxGeometry(0.065, 0.03, 0.06),
+        visorGlowMat,
+      );
+      eye.position.set(side * 0.07, 0.22, 0.17);
+      eye.rotation.z = side * 0.22;
+      head.add(eye);
+    }
+  } else {
+    // runic_arcanist
+    const cowl = new THREE.Mesh(
+      new THREE.SphereGeometry(0.19, 12, 10),
+      tunicMat,
+    );
+    cowl.position.y = 0.22;
+    head.add(cowl);
+
+    const crown = new THREE.Mesh(
+      new THREE.TorusGeometry(0.21, 0.025, 6, 16),
+      goldTrimMat,
+    );
+    crown.rotation.x = Math.PI / 2;
+    crown.position.y = 0.32;
+    head.add(crown);
+
+    for (const side of [-1, 1]) {
+      const horn = new THREE.Mesh(
+        new THREE.ConeGeometry(0.04, 0.22, 5),
+        goldTrimMat,
+      );
+      horn.position.set(side * 0.16, 0.42, 0);
+      horn.rotation.z = -side * 0.25;
+      head.add(horn);
+    }
+
+    const gemVisor = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.06, 0),
+      visorGlowMat,
+    );
+    gemVisor.position.set(0, 0.28, 0.18);
+    head.add(gemVisor);
+  }
 
   // Arms & Pauldrons
   const makeArm = (side: -1 | 1): THREE.Group => {
     const arm = new THREE.Group();
     arm.position.set(side * 0.36, 0.54, 0);
 
-    const pauldron = new THREE.Mesh(
-      new THREE.SphereGeometry(0.155, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62),
-      steelMat,
-    );
-    pauldron.rotation.z = -side * 0.32;
-    pauldron.position.y = 0.03;
-    arm.add(pauldron);
+    if (resolvedAvatar === 'guardian') {
+      const pauldron = new THREE.Mesh(
+        new THREE.SphereGeometry(0.155, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62),
+        steelMat,
+      );
+      pauldron.rotation.z = -side * 0.32;
+      pauldron.position.y = 0.03;
+      arm.add(pauldron);
 
-    const pauldronTrim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.14, 0.02, 6, 14),
-      goldTrimMat,
-    );
-    pauldronTrim.rotation.x = Math.PI / 2;
-    pauldronTrim.rotation.y = side * 0.32;
-    pauldronTrim.position.y = -0.01;
-    arm.add(pauldronTrim);
+      const pauldronTrim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.14, 0.02, 6, 14),
+        goldTrimMat,
+      );
+      pauldronTrim.rotation.x = Math.PI / 2;
+      pauldronTrim.rotation.y = side * 0.32;
+      pauldronTrim.position.y = -0.01;
+      arm.add(pauldronTrim);
+    } else if (resolvedAvatar === 'shadow_blade') {
+      const bladeFin = new THREE.Mesh(
+        new THREE.ConeGeometry(0.1, 0.28, 4),
+        steelMat,
+      );
+      bladeFin.rotation.z = -side * 0.7;
+      bladeFin.position.set(side * 0.06, 0.05, 0);
+      arm.add(bladeFin);
+    } else {
+      const floatCrystal = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.095, 0),
+        visorGlowMat,
+      );
+      floatCrystal.scale.set(0.7, 1.4, 0.7);
+      floatCrystal.position.set(side * 0.09, 0.14, 0);
+      arm.add(floatCrystal);
+    }
 
     const upperArm = new THREE.Mesh(
       new THREE.CapsuleGeometry(0.085, 0.22, 6, 8),
@@ -249,51 +393,80 @@ export function createHeroCharacter(textures: TextureBundle): ProceduralCharacte
   const rightArm = makeArm(1);
   torso.add(leftArm, rightArm);
 
-  // Rune Shield attached to Left Arm
+  // Offhand Shield / Buckler / Arcane Ward attached to Left Arm
   const shieldGroup = new THREE.Group();
   shieldGroup.position.set(-0.1, -0.42, 0.06);
   shieldGroup.rotation.y = -Math.PI / 2;
   leftArm.add(shieldGroup);
 
-  const shieldBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.3, 0.24, 0.05, 6),
-    steelMat,
-  );
-  shieldBase.rotation.x = Math.PI / 2;
-  shieldGroup.add(shieldBase);
+  if (resolvedAvatar === 'guardian') {
+    const shieldBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.3, 0.24, 0.05, 6),
+      steelMat,
+    );
+    shieldBase.rotation.x = Math.PI / 2;
+    shieldGroup.add(shieldBase);
 
-  const shieldBoss = new THREE.Mesh(
-    new THREE.SphereGeometry(0.09, 10, 8),
-    goldTrimMat,
-  );
-  shieldBoss.position.z = 0.03;
-  shieldGroup.add(shieldBoss);
+    const shieldBoss = new THREE.Mesh(
+      new THREE.SphereGeometry(0.09, 10, 8),
+      goldTrimMat,
+    );
+    shieldBoss.position.z = 0.03;
+    shieldGroup.add(shieldBoss);
+  } else if (resolvedAvatar === 'shadow_blade') {
+    const buckler = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.16, 0.04, 8),
+      steelMat,
+    );
+    buckler.rotation.x = Math.PI / 2;
+    shieldGroup.add(buckler);
+  } else {
+    const wardRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.24, 0.025, 6, 18),
+      visorGlowMat,
+    );
+    shieldGroup.add(wardRing);
+  }
 
-  // Energy Rune Blade attached to Right Arm
+  // Primary Weapon attached to Right Arm
   const swordGroup = new THREE.Group();
   swordGroup.position.set(0, -0.54, 0.08);
   swordGroup.rotation.x = Math.PI / 2.2;
   rightArm.add(swordGroup);
 
   const grip = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.028, 0.03, 0.22, 8),
+    new THREE.CylinderGeometry(0.028, 0.03, resolvedAvatar === 'runic_arcanist' ? 0.52 : 0.22, 8),
     darkLeatherMat,
   );
   swordGroup.add(grip);
 
   const crossguard = new THREE.Mesh(
-    new THREE.BoxGeometry(0.28, 0.045, 0.06),
+    new THREE.BoxGeometry(resolvedAvatar === 'shadow_blade' ? 0.2 : 0.28, 0.045, 0.06),
     goldTrimMat,
   );
-  crossguard.position.y = 0.12;
+  crossguard.position.y = resolvedAvatar === 'runic_arcanist' ? 0.24 : 0.12;
   swordGroup.add(crossguard);
 
   const bladeShape = new THREE.Shape();
-  bladeShape.moveTo(-0.042, 0);
-  bladeShape.lineTo(0.042, 0);
-  bladeShape.lineTo(0.034, 0.85);
-  bladeShape.lineTo(0, 1.05);
-  bladeShape.lineTo(-0.034, 0.85);
+  if (resolvedAvatar === 'shadow_blade') {
+    bladeShape.moveTo(-0.028, 0);
+    bladeShape.lineTo(0.032, 0);
+    bladeShape.lineTo(0.05, 0.72);
+    bladeShape.lineTo(0, 1.02);
+    bladeShape.lineTo(-0.02, 0.72);
+  } else if (resolvedAvatar === 'runic_arcanist') {
+    bladeShape.moveTo(-0.06, 0);
+    bladeShape.lineTo(0.06, 0);
+    bladeShape.lineTo(0.09, 0.55);
+    bladeShape.lineTo(0, 0.92);
+    bladeShape.lineTo(-0.09, 0.55);
+  } else {
+    bladeShape.moveTo(-0.042, 0);
+    bladeShape.lineTo(0.042, 0);
+    bladeShape.lineTo(0.034, 0.85);
+    bladeShape.lineTo(0, 1.05);
+    bladeShape.lineTo(-0.034, 0.85);
+  }
   bladeShape.closePath();
 
   const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
@@ -303,14 +476,14 @@ export function createHeroCharacter(textures: TextureBundle): ProceduralCharacte
     bevelSize: 0.006,
     bevelSegments: 1,
   });
-  bladeGeo.translate(0, 0.14, -0.009);
+  bladeGeo.translate(0, resolvedAvatar === 'runic_arcanist' ? 0.26 : 0.14, -0.009);
 
   const swordBlade = new THREE.Mesh(
     bladeGeo,
     new THREE.MeshStandardMaterial({
-      color: 0xe0f2fe,
-      emissive: 0x38bdf8,
-      emissiveIntensity: 0.85,
+      color: 0xffffff,
+      emissive: skin.glowHex,
+      emissiveIntensity: 0.9,
       metalness: 0.65,
       roughness: 0.18,
     }),
@@ -331,6 +504,8 @@ export function createHeroCharacter(textures: TextureBundle): ProceduralCharacte
     swordGroup,
     swordBlade,
     shieldGroup,
+    weaponMount: swordGroup,
+    helmetMount: head,
   };
 }
 

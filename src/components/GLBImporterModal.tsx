@@ -1,6 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { Box, Check, RotateCcw, Upload, X } from 'lucide-react';
-import { EnemyArchetype, GLBCategory, ImportedAssetSummary } from '../game/types';
+import { getImplementedMonsterSpecies } from '../game/rpg/MonsterCatalog';
+import {
+  GLBCategory,
+  ImportedAssetSummary,
+  MonsterSpeciesId,
+} from '../game/types';
 
 interface GLBImporterModalProps {
   isOpen: boolean;
@@ -11,7 +16,7 @@ interface GLBImporterModalProps {
   onImportFile: (
     file: File,
     category: GLBCategory,
-    archetype?: EnemyArchetype,
+    species?: MonsterSpeciesId,
   ) => Promise<ImportedAssetSummary>;
   onRestorePlayer: () => void;
   onRestoreMonsters: () => void;
@@ -29,12 +34,14 @@ export const GLBImporterModal: React.FC<GLBImporterModalProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [category, setCategory] = useState<GLBCategory>('player');
-  const [archetype, setArchetype] = useState<EnemyArchetype>('golem');
+  const [targetSpecies, setTargetSpecies] = useState<MonsterSpeciesId>('slime');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [recentImports, setRecentImports] = useState<ImportedAssetSummary[]>([]);
 
   if (!isOpen) return null;
+
+  const monsterOptions = getImplementedMonsterSpecies();
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
@@ -44,7 +51,7 @@ export const GLBImporterModal: React.FC<GLBImporterModalProps> = ({
       const summary = await onImportFile(
         file,
         category,
-        category === 'monster' ? archetype : undefined,
+        category === 'monster' ? targetSpecies : undefined,
       );
       setRecentImports((prev) => [summary, ...prev].slice(0, 6));
     } catch (err) {
@@ -81,29 +88,31 @@ export const GLBImporterModal: React.FC<GLBImporterModalProps> = ({
 
         <p className="mt-3 text-sm text-slate-300 leading-relaxed">
           Carregue arquivos <span className="font-mono-num text-amber-300">.glb</span> ou{' '}
-          <span className="font-mono-num text-amber-300">.gltf</span> diretamente do PC ou
-          Android. O sistema ajusta escala, pivô no solo, sombras PBR e mapeia animações
+          <span className="font-mono-num text-amber-300">.gltf</span> do Blender (PC ou
+          Android). O sistema normaliza pivô no solo, materiais PBR, sombras e animações
           esqueléticas automaticamente.
         </p>
 
         {/* Category selector */}
         <div className="mt-4">
           <label className="block text-xs font-medium text-slate-400 mb-2">
-            Destino do Modelo 3D
+            Categoria do Asset 3D
           </label>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
             {(
               [
-                { id: 'player', label: 'Personagem' },
+                { id: 'player', label: 'Herói' },
                 { id: 'monster', label: 'Monstro' },
-                { id: 'prop', label: 'Objeto / Cenário' },
+                { id: 'building', label: 'Construção' },
+                { id: 'weapon', label: 'Arma' },
+                { id: 'prop', label: 'Cenário' },
               ] as const
             ).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setCategory(tab.id)}
-                className={`h-10 rounded-lg border text-xs font-semibold transition-colors ${
+                className={`h-9 rounded-lg border text-xs font-semibold transition-colors ${
                   category === tab.id
                     ? 'border-sky-400 bg-sky-500/20 text-sky-200'
                     : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:border-slate-600'
@@ -115,31 +124,25 @@ export const GLBImporterModal: React.FC<GLBImporterModalProps> = ({
           </div>
         </div>
 
-        {/* Monster Archetype selector */}
+        {/* Monster Species selector */}
         {category === 'monster' && (
           <div className="mt-3">
             <label className="block text-xs font-medium text-slate-400 mb-1.5">
-              Substituir Arquétipo de Monstro
+              Substituir Espécie de Monstro
             </label>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { id: 'golem', label: 'Golem Rúnico' },
-                  { id: 'stalker', label: 'Espectro' },
-                  { id: 'sentinel', label: 'Sentinela' },
-                ] as const
-              ).map((m) => (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-36 overflow-y-auto custom-scroll pr-1">
+              {monsterOptions.map((m) => (
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => setArchetype(m.id)}
-                  className={`h-9 rounded-lg border text-xs font-medium transition-colors ${
-                    archetype === m.id
+                  onClick={() => setTargetSpecies(m.id)}
+                  className={`h-9 rounded-lg border px-2 text-xs font-medium truncate transition-colors ${
+                    targetSpecies === m.id
                       ? 'border-amber-400 bg-amber-500/20 text-amber-200'
                       : 'border-slate-700 bg-slate-800/50 text-slate-300'
                   }`}
                 >
-                  {m.label}
+                  #{m.index} {m.name}
                 </button>
               ))}
             </div>

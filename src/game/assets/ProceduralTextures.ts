@@ -7,6 +7,10 @@ export interface TextureBundle {
   stoneRoughness: THREE.CanvasTexture;
   barkAlbedo: THREE.CanvasTexture;
   armorAlbedo: THREE.CanvasTexture;
+  woodPlankAlbedo: THREE.CanvasTexture;
+  roofTileAlbedo: THREE.CanvasTexture;
+  plasterAlbedo: THREE.CanvasTexture;
+  cobbleAlbedo: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
   slashArc: THREE.CanvasTexture;
   dispose: () => void;
@@ -23,29 +27,35 @@ function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRe
   return [canvas, ctx];
 }
 
-// Deterministic pseudo-random helper for crisp procedural surface grain
 function hash2d(x: number, y: number, seed = 42): number {
   const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453123;
   return n - Math.floor(n);
 }
 
-export function createProceduralTextures(maxAnisotropy: number): TextureBundle {
-  const aniso = Math.min(Math.max(maxAnisotropy, 1), 8);
+export function createProceduralTextures(
+  maxAnisotropy: number,
+  textureQuality: 'low' | 'high' = 'high',
+): TextureBundle {
+  const aniso = Math.min(Math.max(maxAnisotropy, 1), textureQuality === 'low' ? 2 : 8);
+  const hiSize = textureQuality === 'low' ? 256 : 512;
+  const midSize = textureQuality === 'low' ? 128 : 256;
+  const hiScale = hiSize / 512;
+  const midScale = midSize / 256;
 
   // 1. Highland Grass & Mossy Earth Albedo + Bump
-  const [tCanvas, tCtx] = makeCanvas(512, 512);
-  const [tbCanvas, tbCtx] = makeCanvas(512, 512);
+  const [tCanvas, tCtx] = makeCanvas(hiSize, hiSize);
+  const [tbCanvas, tbCtx] = makeCanvas(hiSize, hiSize);
 
   tCtx.fillStyle = '#334d36';
-  tCtx.fillRect(0, 0, 512, 512);
+  tCtx.fillRect(0, 0, hiSize, hiSize);
   tbCtx.fillStyle = '#808080';
-  tbCtx.fillRect(0, 0, 512, 512);
+  tbCtx.fillRect(0, 0, hiSize, hiSize);
 
-  // Soft mossy patches
-  for (let i = 0; i < 420; i++) {
-    const x = hash2d(i, 1, 7) * 512;
-    const y = hash2d(i, 2, 13) * 512;
-    const r = 10 + hash2d(i, 3, 19) * 34;
+  const patchCount = textureQuality === 'low' ? 220 : 420;
+  for (let i = 0; i < patchCount; i++) {
+    const x = hash2d(i, 1, 7) * hiSize;
+    const y = hash2d(i, 2, 13) * hiSize;
+    const r = (10 + hash2d(i, 3, 19) * 34) * hiScale;
     const shade = hash2d(i, 4, 29);
     tCtx.fillStyle =
       shade > 0.65
@@ -64,22 +74,22 @@ export function createProceduralTextures(maxAnisotropy: number): TextureBundle {
     tbCtx.fill();
   }
 
-  // Fine grass blade strokes
-  for (let i = 0; i < 3200; i++) {
-    const x = hash2d(i, 5, 31) * 512;
-    const y = hash2d(i, 6, 37) * 512;
-    const h = 3 + hash2d(i, 7, 41) * 6;
-    const lean = (hash2d(i, 8, 43) - 0.5) * 4;
+  const bladeCount = textureQuality === 'low' ? 1400 : 3200;
+  for (let i = 0; i < bladeCount; i++) {
+    const x = hash2d(i, 5, 31) * hiSize;
+    const y = hash2d(i, 6, 37) * hiSize;
+    const h = (3 + hash2d(i, 7, 41) * 6) * hiScale;
+    const lean = (hash2d(i, 8, 43) - 0.5) * 4 * hiScale;
     tCtx.strokeStyle =
       hash2d(i, 9, 47) > 0.5 ? 'rgba(95, 132, 74, 0.36)' : 'rgba(28, 44, 30, 0.35)';
-    tCtx.lineWidth = 1.2;
+    tCtx.lineWidth = Math.max(0.8, 1.2 * hiScale);
     tCtx.beginPath();
     tCtx.moveTo(x, y);
     tCtx.lineTo(x + lean, y - h);
     tCtx.stroke();
 
     tbCtx.strokeStyle = 'rgba(220,220,220,0.22)';
-    tbCtx.lineWidth = 1;
+    tbCtx.lineWidth = Math.max(0.7, hiScale);
     tbCtx.beginPath();
     tbCtx.moveTo(x, y);
     tbCtx.lineTo(x + lean, y - h);
@@ -100,39 +110,39 @@ export function createProceduralTextures(maxAnisotropy: number): TextureBundle {
   terrainBump.anisotropy = aniso;
 
   // 2. Ancient Carved Stone & Rune Masonry Albedo + Roughness
-  const [sCanvas, sCtx] = makeCanvas(512, 512);
-  const [srCanvas, srCtx] = makeCanvas(512, 512);
+  const [sCanvas, sCtx] = makeCanvas(hiSize, hiSize);
+  const [srCanvas, srCtx] = makeCanvas(hiSize, hiSize);
 
   sCtx.fillStyle = '#5b636e';
-  sCtx.fillRect(0, 0, 512, 512);
+  sCtx.fillRect(0, 0, hiSize, hiSize);
   srCtx.fillStyle = '#c8c8c8';
-  srCtx.fillRect(0, 0, 512, 512);
+  srCtx.fillRect(0, 0, hiSize, hiSize);
 
-  // Masonry blocks
   const rows = 4;
-  const rowH = 512 / rows;
+  const rowH = hiSize / rows;
+  const pad = Math.max(1.5, 3 * hiScale);
   for (let r = 0; r < rows; r++) {
     const cols = r % 2 === 0 ? 4 : 3;
-    const colW = 512 / cols;
+    const colW = hiSize / cols;
     const offset = r % 2 === 0 ? 0 : colW * 0.45;
     for (let c = -1; c <= cols; c++) {
       const bx = c * colW + offset;
       const by = r * rowH;
       const tone = 78 + Math.floor(hash2d(r, c, 91) * 26);
       sCtx.fillStyle = `rgb(${tone}, ${tone + 5}, ${tone + 12})`;
-      sCtx.fillRect(bx + 3, by + 3, colW - 6, rowH - 6);
+      sCtx.fillRect(bx + pad, by + pad, colW - pad * 2, rowH - pad * 2);
 
       const roughTone = 175 + Math.floor(hash2d(r, c, 101) * 55);
       srCtx.fillStyle = `rgb(${roughTone},${roughTone},${roughTone})`;
-      srCtx.fillRect(bx + 3, by + 3, colW - 6, rowH - 6);
+      srCtx.fillRect(bx + pad, by + pad, colW - pad * 2, rowH - pad * 2);
     }
   }
 
-  // Weathering & moss speckles on stone
-  for (let i = 0; i < 1600; i++) {
-    const x = hash2d(i, 1, 55) * 512;
-    const y = hash2d(i, 2, 59) * 512;
-    const sz = 1 + hash2d(i, 3, 61) * 3.5;
+  const speckCount = textureQuality === 'low' ? 750 : 1600;
+  for (let i = 0; i < speckCount; i++) {
+    const x = hash2d(i, 1, 55) * hiSize;
+    const y = hash2d(i, 2, 59) * hiSize;
+    const sz = (1 + hash2d(i, 3, 61) * 3.5) * hiScale;
     const isMoss = hash2d(i, 4, 67) > 0.86;
     sCtx.fillStyle = isMoss
       ? 'rgba(65, 98, 62, 0.35)'
@@ -142,13 +152,12 @@ export function createProceduralTextures(maxAnisotropy: number): TextureBundle {
     sCtx.fillRect(x, y, sz, sz);
   }
 
-  // Mortar lines
   sCtx.strokeStyle = 'rgba(25, 30, 38, 0.65)';
-  sCtx.lineWidth = 4;
+  sCtx.lineWidth = Math.max(2, 4 * hiScale);
   for (let r = 0; r <= rows; r++) {
     sCtx.beginPath();
     sCtx.moveTo(0, r * rowH);
-    sCtx.lineTo(512, r * rowH);
+    sCtx.lineTo(hiSize, r * rowH);
     sCtx.stroke();
   }
 
@@ -164,14 +173,15 @@ export function createProceduralTextures(maxAnisotropy: number): TextureBundle {
   stoneRoughness.anisotropy = aniso;
 
   // 3. Tree Bark Texture
-  const [bCanvas, bCtx] = makeCanvas(256, 256);
+  const [bCanvas, bCtx] = makeCanvas(midSize, midSize);
   bCtx.fillStyle = '#4a3525';
-  bCtx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 420; i++) {
-    const x = hash2d(i, 1, 111) * 256;
-    const y = hash2d(i, 2, 113) * 256;
-    const h = 14 + hash2d(i, 3, 127) * 40;
-    const w = 1.5 + hash2d(i, 4, 131) * 3.5;
+  bCtx.fillRect(0, 0, midSize, midSize);
+  const barkLines = textureQuality === 'low' ? 220 : 420;
+  for (let i = 0; i < barkLines; i++) {
+    const x = hash2d(i, 1, 111) * midSize;
+    const y = hash2d(i, 2, 113) * midSize;
+    const h = (14 + hash2d(i, 3, 127) * 40) * midScale;
+    const w = (1.5 + hash2d(i, 4, 131) * 3.5) * midScale;
     bCtx.fillStyle =
       hash2d(i, 5, 137) > 0.45 ? 'rgba(34, 22, 14, 0.55)' : 'rgba(98, 72, 52, 0.35)';
     bCtx.fillRect(x, y, w, h);
@@ -183,14 +193,14 @@ export function createProceduralTextures(maxAnisotropy: number): TextureBundle {
   barkAlbedo.anisotropy = aniso;
 
   // 4. Brushed Steel / Armor Texture
-  const [aCanvas, aCtx] = makeCanvas(256, 256);
+  const [aCanvas, aCtx] = makeCanvas(midSize, midSize);
   aCtx.fillStyle = '#9aa7b8';
-  aCtx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 2) {
+  aCtx.fillRect(0, 0, midSize, midSize);
+  for (let y = 0; y < midSize; y += 2) {
     const alpha = 0.05 + hash2d(y, 1, 201) * 0.14;
     aCtx.fillStyle =
       hash2d(y, 2, 211) > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(20,30,45,${alpha})`;
-    aCtx.fillRect(0, y, 256, 1.5);
+    aCtx.fillRect(0, y, midSize, 1.5);
   }
   const armorAlbedo = new THREE.CanvasTexture(aCanvas);
   armorAlbedo.colorSpace = THREE.SRGBColorSpace;
@@ -198,7 +208,110 @@ export function createProceduralTextures(maxAnisotropy: number): TextureBundle {
   armorAlbedo.wrapT = THREE.RepeatWrapping;
   armorAlbedo.anisotropy = aniso;
 
-  // 5. Soft Radial Contact Shadow Texture
+  // 5. Medieval Wood Planks Albedo (for buildings, stalls, bridges, props)
+  const [wCanvas, wCtx] = makeCanvas(midSize, midSize);
+  wCtx.fillStyle = '#6d4c33';
+  wCtx.fillRect(0, 0, midSize, midSize);
+  const plankCount = 6;
+  const plankH = midSize / plankCount;
+  for (let p = 0; p < plankCount; p++) {
+    const shade = Math.floor((hash2d(p, 3, 307) - 0.5) * 26);
+    wCtx.fillStyle = `rgb(${108 + shade}, ${76 + Math.floor(shade * 0.7)}, ${50 + Math.floor(shade * 0.5)})`;
+    wCtx.fillRect(0, p * plankH + 1, midSize, plankH - 2);
+    // Wood grain streaks
+    for (let g = 0; g < 18; g++) {
+      const gy = p * plankH + hash2d(p, g, 311) * (plankH - 3);
+      wCtx.fillStyle = g % 2 === 0 ? 'rgba(38, 22, 12, 0.24)' : 'rgba(155, 114, 78, 0.16)';
+      wCtx.fillRect(0, gy, midSize, Math.max(1, 1.5 * midScale));
+    }
+    // Seam + nails
+    wCtx.fillStyle = 'rgba(26, 16, 10, 0.7)';
+    wCtx.fillRect(0, p * plankH, midSize, Math.max(1.5, 2.2 * midScale));
+    const nailX = ((p % 2) * 0.4 + 0.18) * midSize;
+    wCtx.fillStyle = '#2b2f38';
+    wCtx.beginPath();
+    wCtx.arc(nailX, p * plankH + plankH * 0.5, 2.2 * midScale, 0, Math.PI * 2);
+    wCtx.fill();
+  }
+  const woodPlankAlbedo = new THREE.CanvasTexture(wCanvas);
+  woodPlankAlbedo.colorSpace = THREE.SRGBColorSpace;
+  woodPlankAlbedo.wrapS = THREE.RepeatWrapping;
+  woodPlankAlbedo.wrapT = THREE.RepeatWrapping;
+  woodPlankAlbedo.anisotropy = aniso;
+
+  // 6. Terracotta / Slate Roof Shingles Albedo
+  const [rCanvas, rCtx] = makeCanvas(midSize, midSize);
+  rCtx.fillStyle = '#7c342b';
+  rCtx.fillRect(0, 0, midSize, midSize);
+  const tileRows = 6;
+  const tileCols = 6;
+  const tH = midSize / tileRows;
+  const tW = midSize / tileCols;
+  for (let tr = 0; tr < tileRows; tr++) {
+    const off = (tr % 2) * (tW * 0.5);
+    for (let tc = -1; tc <= tileCols; tc++) {
+      const tx = tc * tW + off;
+      const ty = tr * tH;
+      const tone = Math.floor((hash2d(tr, tc, 401) - 0.5) * 28);
+      rCtx.fillStyle = `rgb(${132 + tone}, ${56 + Math.floor(tone * 0.45)}, ${46 + Math.floor(tone * 0.35)})`;
+      rCtx.fillRect(tx + 1.5, ty + 1.5, tW - 3, tH - 3);
+      rCtx.fillStyle = 'rgba(30, 12, 10, 0.45)';
+      rCtx.fillRect(tx, ty + tH - 2.5 * midScale, tW, 2.5 * midScale);
+    }
+  }
+  const roofTileAlbedo = new THREE.CanvasTexture(rCanvas);
+  roofTileAlbedo.colorSpace = THREE.SRGBColorSpace;
+  roofTileAlbedo.wrapS = THREE.RepeatWrapping;
+  roofTileAlbedo.wrapT = THREE.RepeatWrapping;
+  roofTileAlbedo.anisotropy = aniso;
+
+  // 7. Warm Medieval Lime Plaster Albedo
+  const [pCanvas, pCtx] = makeCanvas(midSize, midSize);
+  pCtx.fillStyle = '#e7dec9';
+  pCtx.fillRect(0, 0, midSize, midSize);
+  for (let i = 0; i < 320; i++) {
+    const x = hash2d(i, 1, 503) * midSize;
+    const y = hash2d(i, 2, 509) * midSize;
+    const rad = (6 + hash2d(i, 3, 521) * 18) * midScale;
+    pCtx.fillStyle =
+      hash2d(i, 4, 523) > 0.5 ? 'rgba(255, 250, 238, 0.16)' : 'rgba(176, 158, 128, 0.14)';
+    pCtx.beginPath();
+    pCtx.arc(x, y, rad, 0, Math.PI * 2);
+    pCtx.fill();
+  }
+  const plasterAlbedo = new THREE.CanvasTexture(pCanvas);
+  plasterAlbedo.colorSpace = THREE.SRGBColorSpace;
+  plasterAlbedo.wrapS = THREE.RepeatWrapping;
+  plasterAlbedo.wrapT = THREE.RepeatWrapping;
+  plasterAlbedo.anisotropy = aniso;
+
+  // 8. Village Cobblestone Plaza Albedo
+  const [cbCanvas, cbCtx] = makeCanvas(midSize, midSize);
+  cbCtx.fillStyle = '#474f5c';
+  cbCtx.fillRect(0, 0, midSize, midSize);
+  const cRows = 6;
+  const cCols = 6;
+  const cH = midSize / cRows;
+  const cW = midSize / cCols;
+  for (let cr = 0; cr < cRows; cr++) {
+    const off = (cr % 2) * (cW * 0.45);
+    for (let cc = -1; cc <= cCols; cc++) {
+      const cx = cc * cW + off + cW * 0.5;
+      const cy = cr * cH + cH * 0.5;
+      const tone = 92 + Math.floor(hash2d(cr, cc, 607) * 32);
+      cbCtx.fillStyle = `rgb(${tone}, ${tone + 3}, ${tone + 9})`;
+      cbCtx.beginPath();
+      cbCtx.ellipse(cx, cy, cW * 0.42, cH * 0.4, 0, 0, Math.PI * 2);
+      cbCtx.fill();
+    }
+  }
+  const cobbleAlbedo = new THREE.CanvasTexture(cbCanvas);
+  cobbleAlbedo.colorSpace = THREE.SRGBColorSpace;
+  cobbleAlbedo.wrapS = THREE.RepeatWrapping;
+  cobbleAlbedo.wrapT = THREE.RepeatWrapping;
+  cobbleAlbedo.anisotropy = aniso;
+
+  // 9. Soft Radial Contact Shadow Texture
   const [cCanvas, cCtx] = makeCanvas(128, 128);
   const grad = cCtx.createRadialGradient(64, 64, 4, 64, 64, 62);
   grad.addColorStop(0, 'rgba(5, 8, 15, 0.65)');
@@ -209,7 +322,7 @@ export function createProceduralTextures(maxAnisotropy: number): TextureBundle {
   const contactShadow = new THREE.CanvasTexture(cCanvas);
   contactShadow.colorSpace = THREE.SRGBColorSpace;
 
-  // 6. Sword Slash Arc Texture
+  // 10. Sword Slash Arc Texture
   const [slCanvas, slCtx] = makeCanvas(256, 256);
   slCtx.clearRect(0, 0, 256, 256);
   slCtx.save();
@@ -236,6 +349,10 @@ export function createProceduralTextures(maxAnisotropy: number): TextureBundle {
     stoneRoughness,
     barkAlbedo,
     armorAlbedo,
+    woodPlankAlbedo,
+    roofTileAlbedo,
+    plasterAlbedo,
+    cobbleAlbedo,
     contactShadow,
     slashArc,
     dispose: () => {
@@ -245,6 +362,10 @@ export function createProceduralTextures(maxAnisotropy: number): TextureBundle {
       stoneRoughness.dispose();
       barkAlbedo.dispose();
       armorAlbedo.dispose();
+      woodPlankAlbedo.dispose();
+      roofTileAlbedo.dispose();
+      plasterAlbedo.dispose();
+      cobbleAlbedo.dispose();
       contactShadow.dispose();
       slashArc.dispose();
     },

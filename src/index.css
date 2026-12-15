@@ -42,3 +42,10 @@
   background: rgba(148, 163, 184, 0.35);
   border-radius: 3px;
 }
+
+.safe-area-hud {
+  padding-top: max(0.625rem, env(safe-area-inset-top));
+  padding-right: max(0.625rem, env(safe-area-inset-right));
+  padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
+  padding-left: max(0.625rem, env(safe-area-inset-left));
+}

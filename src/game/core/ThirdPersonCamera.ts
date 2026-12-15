@@ -25,7 +25,7 @@ export class ThirdPersonCamera {
   private baseFov = 58;
 
   constructor(aspect: number) {
-    this.camera = new THREE.PerspectiveCamera(this.baseFov, aspect, 0.2, 260);
+    this.camera = new THREE.PerspectiveCamera(this.baseFov, aspect, 0.2, 360);
     this.camera.position.set(0, 4.2, 7.8);
   }
 
